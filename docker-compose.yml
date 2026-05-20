@@ -1,4 +1,4 @@
-version: "3.8"
+version: '3.8'
 
 services:
   minio:
@@ -8,11 +8,10 @@ services:
       - "9000:9000"
       - "9001:9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
-    command: server /data --console-address ":9001"
+      # Docker sẽ tự động lấy tài khoản mật khẩu từ file .env bí mật ở trên
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     volumes:
-      - minio_data:/data
-
-volumes:
-  minio_data:
+      - /mnt/minio_data:/data
+    restart: always
+    command: server /data --console-address ":9001"
