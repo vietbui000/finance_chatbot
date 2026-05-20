@@ -1,0 +1,89 @@
+## Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+.venv/
+venv.bak/
+
+# Byte-compiled / optimized / DLL files
+*.so
+*.pyd
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+eggs/
+pip-wheel-metadata/
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# VS Code
+.vscode/
+
+# PyCharm
+.idea/
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Environment variables / secrets
+.env
+.venvrc
+env.local
+secrets.yml
+
+# Logs
+*.log
+logs/
+
+# Data files and caches
+*.sqlite3
+*.db
+*.csv
+*.parquet
+/cache/
+data/
+datasets/
+
+# Machine learning / model artifacts
+models/
+*.pt
+*.pth
+*.ckpt
+*.h5
+*.onnx
+
+# Notebooks checkpoints
+.ipynb_checkpoints
+
+# Runtime
+*.pid
+*.seed
+
+# Docker
+.dockerignore
+docker-compose.override.yml
+
+# Misc
+.pytest_cache/
+coverage.xml
+.coverage
+
+# Local test output
+/tmp/
+
+# Project specific
+# Ignore user-specific config and credentials
+config.yaml
+credentials.json
