@@ -87,3 +87,26 @@ def test_available_is_cached(storage, monkeypatch):
 def test_suggest_prefers_same_prefix():
     have = ["VPX", "PXT", "PXS", "FPT", "FTS", "UCT"]
     assert market.suggest("FPX", have)[0] == "FPT"
+
+
+def test_news_service_latest_first(tmp_path):
+    from datetime import datetime
+
+    from bot.services import news as news_svc
+    from core.calendar import TZ
+
+    st = LocalStorage(tmp_path)
+    df = pd.DataFrame(
+        {
+            "published_at": [datetime(2026, 1, d, tzinfo=TZ) for d in (1, 3, 2)],
+            "source": ["HOSE", "CafeF", None],
+            "title": ["a", "b", "c"],
+            "url": ["https://x", None, "javascript:alert(1)"],
+            "pdf_url": [None, "https://p.pdf", None],
+        }
+    )
+    st.write_parquet(paths.news_processed("FPT"), df)
+    items = news_svc.latest("FPT", 2, st)
+    assert [i.title for i in items] == ["b", "c"]
+    assert items[1].url is None and items[1].source == "Khác"  # link lạ bị bỏ
+    assert news_svc.has_news("FPT", st) and not news_svc.has_news("<b>", st)

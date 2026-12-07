@@ -16,7 +16,6 @@ Lưu ý:
 from __future__ import annotations
 
 import logging
-import time
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime, timedelta
 from typing import Literal
@@ -25,6 +24,7 @@ import httpx
 import pandas as pd
 
 from core.calendar import TZ
+from sources.http import ApiClient, ApiError
 
 log = logging.getLogger(__name__)
 
@@ -39,12 +39,15 @@ TimeFrame = Literal["ONE_MINUTE", "ONE_HOUR", "ONE_DAY"]
 OHLCV_COLUMNS = ["symbol", "date", "open", "high", "low", "close", "volume", "value"]
 
 
-class VciError(RuntimeError):
+class VciError(ApiError):
     pass
 
 
-class VciClient:
+class VciClient(ApiClient):
     """Gọi API Vietcap có giới hạn tốc độ và tự thử lại khi lỗi mạng / 429 / 5xx."""
+
+    name = "VCI"
+    error = VciError
 
     def __init__(
         self,
@@ -55,44 +58,12 @@ class VciClient:
         batch_size: int = 30,
         timeout: float = 60.0,
     ) -> None:
-        self._client = client or httpx.Client(base_url=BASE_URL, headers=HEADERS, timeout=timeout)
-        self.min_interval = min_interval
-        self.max_retries = max_retries
+        super().__init__(
+            client or httpx.Client(base_url=BASE_URL, headers=HEADERS, timeout=timeout),
+            min_interval=min_interval,
+            max_retries=max_retries,
+        )
         self.batch_size = batch_size
-        self._last_call = 0.0
-
-    def close(self) -> None:
-        self._client.close()
-
-    def __enter__(self) -> VciClient:
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        self.close()
-
-    # ---------- HTTP ----------
-    def _request(self, method: str, url: str, **kwargs) -> object:
-        for attempt in range(1, self.max_retries + 1):
-            wait = self.min_interval - (time.monotonic() - self._last_call)
-            if wait > 0:
-                time.sleep(wait)
-            self._last_call = time.monotonic()
-            try:
-                r = self._client.request(method, url, **kwargs)
-            except httpx.TransportError as e:
-                err: str = f"lỗi mạng: {e}"
-            else:
-                if r.status_code == 200:
-                    return r.json()
-                err = f"HTTP {r.status_code}: {r.text[:200]}"
-                if r.status_code not in (429, 500, 502, 503, 504):
-                    raise VciError(f"{method} {url} → {err}")
-            if attempt == self.max_retries:
-                raise VciError(f"{method} {url} thất bại sau {attempt} lần — {err}")
-            backoff = 2**attempt
-            log.warning("VCI %s (lần %d), thử lại sau %ds", err, attempt, backoff)
-            time.sleep(backoff)
-        raise AssertionError("unreachable")
 
     # ---------- API ----------
     def group(self, name: str) -> list[str]:
