@@ -44,7 +44,11 @@ def volume(x: float) -> str:
 
 
 def money(x: float) -> str:
-    """Giá trị (đồng): 226 tỷ đồng · 850 triệu đồng."""
+    """Giá trị (đồng): 226 tỷ đồng · 850 triệu đồng · -1,2 tỷ đồng (lỗ)."""
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return "—"
+    if x < 0:
+        return "-" + money(-x)
     if x >= 1e12:
         return f"{number(x / 1e12, 2)} nghìn tỷ đồng"
     if x >= 1e9:

@@ -13,7 +13,7 @@ Bot Telegram giúp nhà đầu tư — **đặc biệt là người mới** — 
 | `/start`, `/help` | Giới thiệu, hướng dẫn cho người mới | M1 |
 | `/gia FPT` | Giá (trong phiên khi có), biểu đồ nến | M1 → M3 |
 | `/tin FPT` | Tin mới nhất kèm nhãn độ tin cậy (✅ chính thức / 🟢 có tài liệu / ⚪ chưa xác minh) và link PDF gốc | M1 |
-| `/bctc FPT` | Chỉ số tài chính chính | M1 |
+| `/bctc FPT` | Doanh thu, lợi nhuận 4 quý gần nhất, bảng cân đối, ROE, P/E, P/B… kèm cách hiểu từng chỉ số | M1 |
 | `/kythuat FPT` | Chỉ báo kỹ thuật, diễn giải bằng lời | M1 |
 | `/giaithich P/E` | Giải thích thuật ngữ | M1 |
 | **`/tongquan FPT`** | **Lệnh chủ lực:** xu hướng, thị trường, dự báo, định giá, tin, rủi ro quy ra tiền, “Người mới nên biết” | M2 → M4 |
@@ -143,7 +143,7 @@ python -m pipelines.prices --ticker FPT VCB       # vài mã
 python -m pipelines.prices --group HOSE --full    # tải lại toàn bộ lịch sử từ 2010
 python -m pipelines.news --all
 python -m pipelines.news_pdf --all               # tải & đọc PDF, chấm độ tin cậy
-python -m pipelines.financials --all --period year
+python -m pipelines.financials --group VN30       # BCTC năm + quý + chỉ số (từ 2018); bỏ qua mã không đổi
 
 pytest                                           # kiểm thử
 ```

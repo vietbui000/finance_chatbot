@@ -218,7 +218,7 @@ raw/                                    # dữ liệu gốc, bất biến
   news/ssi/{TICKER}/{YYYY-MM-DD}.json
   news/disclosure/{exchange}/{YYYY-MM-DD}.json
   news/pdf/{TICKER}/{news_id}.pdf
-  financials/{report}/{period}/{TICKER}.parquet
+  financials/{TICKER}/{YYYY-MM-DD}.json.gz  # phản hồi gốc, chỉ ghi khi nguồn đổi số liệu
 
 processed/
   prices/{TICKER}.parquet
@@ -228,7 +228,9 @@ processed/
   news/{TICKER}.parquet
   news_events/{TICKER}.parquet
   event_stats.parquet
-  financials/{report}/{period}/{TICKER}.parquet
+  financials/{report}/{period}/{TICKER}.parquet  # report: balance_sheet, income_statement, cash_flow, note, ratio
+  financials/items/{TICKER}.parquet              # tên chỉ tiêu theo loại doanh nghiệp
+  financials/state/{TICKER}.json                 # mã băm lần tải gần nhất, loại doanh nghiệp
 
 features/
   daily/{TICKER}.parquet
@@ -263,7 +265,7 @@ duckdb.sql("SELECT ticker, date, adj_close FROM 'data/processed/prices/*.parquet
 | `processed/news` | `news_id, ticker, title, content, source, published_at, url, pdf_url, pdf_sha256, content_source, extract_quality, credibility_score, credibility_tier, event_type, received_at` |
 | `processed/news_events` | `news_id, ticker, event_type, event_magnitude, event_day, car_pre_5, ar_0, car_0_1, car_0_3, car_0_5, car_z_3, abn_volume, overlapping_events, truncated` |
 | `predictions/*` | `model_version, horizon, ticker, as_of, target_date, prob_up, prob_flat, prob_down, q10, q50, q90, rank_pct, confidence, abstained, shown_to_user, actual_return` |
-| `processed/financials` | `ticker, item_id, item, item_en, published_at, <cột kỳ>` |
+| `processed/financials` | mỗi dòng một kỳ: `year, [quarter], period_end, published_date, published_estimated, source_created_at, source_updated_at, <mã chỉ tiêu: isa3, bsa53…>`; tên chỉ tiêu ở `financials/items` (`report, item_id, item, item_en, level, parent`) |
 
 - Mốc thời gian lưu dạng datetime có múi giờ `Asia/Ho_Chi_Minh`.
 - Giá lưu theo **đơn vị nghìn đồng**; bot tự định dạng khi hiển thị.
@@ -313,7 +315,7 @@ Tin cũ không ảnh hưởng giá hôm nay, nhưng mỗi tin cũ là **một v�
 | Dữ liệu | Từ | Lý do |
 |---|---|---|
 | Giá ngày, chỉ số | **~2016**, càng xa càng tốt | Nhẹ (vài trăm MB toàn thị trường); cần cho momentum 12 tháng và kiểm tra qua nhiều chu kỳ |
-| BCTC | **~2015**, theo quý, kèm ngày công bố | Tính tăng trưởng cần số liệu các năm trước |
+| BCTC | **~2015**, theo quý, kèm ngày công bố (nguồn Vietcap IQ hiện chỉ có **từ 2018**) | Tính tăng trưởng cần số liệu các năm trước |
 | Tin tức: tiêu đề, ngày, nguồn, loại | **~2018** | Nhẹ; đủ mẫu cho event study |
 | Tin tức: PDF + OCR | **3–5 năm gần nhất**, chỉ **loại tin quan trọng** | OCR tốn thời gian; tin cũ hơn phân loại bằng tiêu đề là đủ |
 | Nến 1 phút | **Từ khi bắt đầu chạy realtime** | Không cần lịch sử cũ |
@@ -334,7 +336,12 @@ Phân loại sơ bộ bằng **từ khoá trong tiêu đề** (`config/news_type
 
 ### 4.5 Dữ liệu cũ
 
-**Không dùng lại.** Dữ liệu cũ nằm trên máy chủ MinIO của nơi làm việc trước, không thuộc dự án này, và còn nhiều lỗi (mất gần hết tin 2021, giá thiếu nhiều tháng, không rõ đã điều chỉnh hay chưa). Mọi dữ liệu được **tải lại từ nguồn công khai** theo bảng phạm vi ở mục 4.4.
+Dữ liệu cũ nằm trong bucket `project3` trên máy chủ MinIO của anh mentor (bot chỉ đọc/ghi thư mục con `MINIO_PREFIX`, không động vào `raw/`, `processed/` cũ). Dữ liệu cũ còn nhiều lỗi (mất gần hết tin 2021, giá thiếu nhiều tháng, không rõ đã điều chỉnh hay chưa), nên **chỉ dùng lại tin SSI** (đã khử trùng); giá và BCTC được **tải lại từ nguồn công khai** theo bảng phạm vi ở mục 4.4.
+
+**BCTC (`pipelines/financials.py`, nguồn Vietcap IQ):**
+- Từ 2018, theo năm và quý; 4 báo cáo (cân đối, kết quả kinh doanh, lưu chuyển tiền tệ, thuyết minh) + chỉ số tính trên 4 quý gần nhất.
+- Bộ chỉ tiêu khác nhau theo loại doanh nghiệp (thường, ngân hàng, chứng khoán, bảo hiểm); mã chỉ tiêu chung: `bsa53` tổng tài sản, `bsa78` vốn chủ, `isa22` LNST cổ đông mẹ. Doanh thu: `isa3` (thường, chứng khoán), `isb38` (ngân hàng), `isi105` (bảo hiểm).
+- Số liệu là bản mới nhất của nguồn → chỉ dùng **từ phiên sau `published_date`** (`financials.known_at`). Thiếu ngày công bố thì ước tính theo hạn luật định và đánh dấu `published_estimated`.
 
 **Giá ngày (`pipelines/prices.py`, `pipelines/indices.py`):**
 - Nguồn Vietcap trả **giá đã điều chỉnh** theo cổ tức/chia tách; khi có sự kiện quyền thì cả lịch sử cũ thay đổi.
@@ -830,7 +837,7 @@ Thiết kế **cố ý bắt đầu đơn giản**; trên thị trường tài c
 - `.env.example` liệt kê đủ biến, để trống giá trị; `.env`, `data/`, `logs/` nằm trong `.gitignore`.
 - Không log secret, kể cả một phần.
 - **Không mở cổng nào ra internet:** bot dùng long polling (Telegram không cần gọi vào máy); SQLite và Parquet chỉ là file trên máy.
-- **Thông tin đăng nhập MinIO cũ:** máy chủ thuộc nơi làm việc trước. Đã xoá mọi giá trị đăng nhập khỏi code; báo người quản lý máy chủ khoá tài khoản; xoá các biến `MINIO_*` khỏi `.env`. Dự án không dùng máy chủ đó nữa.
+- **MinIO:** máy chủ của anh mentor, dùng khi anh đồng ý. Thông tin đăng nhập chỉ nằm trong `.env` (đã xoá khỏi code và lịch sử git). Luôn đặt `MINIO_PREFIX` để bot chỉ thấy thư mục con của mình. Nên xin anh đổi mật khẩu root và cấp access key riêng cho bucket.
 - **Sao lưu hằng đêm:** `data/app.db` (dùng API backup của sqlite3, không copy file đang mở), `processed/`, `models/`, `predictions/` sang ổ khác hoặc MinIO. `raw/` tải lại được nên ưu tiên thấp hơn.
 
 ---

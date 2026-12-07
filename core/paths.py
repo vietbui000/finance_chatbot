@@ -60,8 +60,9 @@ def news_pdf(ticker: str, news_id: str) -> str:
     return f"raw/news/pdf/{_ticker(ticker)}/{_safe(str(news_id))}.pdf"
 
 
-def financials_raw(report: str, period: str, ticker: str) -> str:
-    return f"raw/financials/{_safe(report)}/{_safe(period)}/{_ticker(ticker)}.parquet"
+def financials_raw(ticker: str, d: date | str) -> str:
+    """Phản hồi gốc của nguồn (mọi báo cáo của một mã), chỉ ghi khi nội dung đổi."""
+    return f"raw/financials/{_ticker(ticker)}/{_d(d)}.json.gz"
 
 
 # ---------- processed ----------
@@ -94,6 +95,16 @@ EVENT_STATS = "processed/event_stats.parquet"
 
 def financials_processed(report: str, period: str, ticker: str) -> str:
     return f"processed/financials/{_safe(report)}/{_safe(period)}/{_ticker(ticker)}.parquet"
+
+
+def financials_items(ticker: str) -> str:
+    """Danh mục chỉ tiêu (tên Việt/Anh, cấp, chỉ tiêu cha) theo loại doanh nghiệp của mã."""
+    return f"processed/financials/items/{_ticker(ticker)}.parquet"
+
+
+def financials_state(ticker: str) -> str:
+    """Lần tải gần nhất: mã băm nội dung, loại doanh nghiệp — để bỏ qua khi không có gì mới."""
+    return f"processed/financials/state/{_ticker(ticker)}.json"
 
 
 # ---------- features ----------
