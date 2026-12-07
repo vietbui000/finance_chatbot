@@ -25,7 +25,7 @@ Nguyên tắc sắp xếp thứ tự:
 
 | GĐ | Tên | Kết quả chính | Ước lượng | Phụ thuộc |
 |---|---|---|---|---|
-| 0 | Dọn nền | Repo sạch, `core/` chạy được, bí mật an toàn, kiểm kê dữ liệu cũ | 1 tuần | — |
+| 0 | Dọn nền | Repo sạch, `core/` chạy được, bí mật an toàn | 1 tuần | — |
 | 1 | Dữ liệu chuẩn | Giá điều chỉnh, chỉ số, tin, BCTC, khối ngoại + kiểm tra chất lượng | 2–3 tuần | 0 |
 | 2 | Bot tra cứu | `/gia`, `/tin`, `/bctc`, `/kythuat`, `/giaithich` | 2 tuần | 1 |
 | 3 | PDF & độ tin cậy | Đọc PDF (text + OCR), nhãn ✅🟢⚪ | 2–3 tuần | 1 |
@@ -62,21 +62,19 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 ## Giai đoạn 0 — Dọn nền (1 tuần)
 
 **Đầu việc**
-- [ ] **Đổi mật khẩu MinIO đã bị lộ trong lịch sử git** (việc đầu tiên). Tạo bot qua @BotFather, lấy user ID admin.
+- [ ] **Báo người quản lý máy chủ MinIO cũ (nơi làm việc trước) khoá tài khoản** — thông tin đăng nhập từng nằm trong code; xoá `MINIO_*` khỏi `.env`. Tạo bot qua @BotFather, lấy user ID admin.
 - [ ] Commit chốt trạng thái hiện tại (sau khi quét bí mật).
 - [ ] Gỡ mọi giá trị bí mật khỏi `docker-compose.yml` và `config/settings.py`; dùng `.env` + `.env.example`. `.gitignore` thêm `data/`, `logs/`, `.env`.
 - [ ] Chuyển `ingestion/`, `processing/`, `utils/`, `features/` cũ, `main.py`, `generate_tickers.py` vào `legacy/`.
-- [ ] Dựng `core/`: `config.py`, `storage.py` (backend `local` + `minio`), `db.py` (SQLite + migrations), `paths.py`, `tickers.py`, `calendar.py` (ngày giao dịch, ngày lễ, giờ phiên), `logging.py`.
-- [ ] Chọn **một** phiên bản vnstock; tách `requirements.txt` / `requirements-dev.txt`.
+- [ ] Dựng `core/`: `config.py`, `storage.py` (backend `local` + `minio`), `db.py` (SQLite + migrations), `paths.py`, `tickers.py`, `calendar.py` (ngày giao dịch, ngày lễ, giờ phiên), `log.py`.
+- [x] Bỏ vnstock (bị PyPI cách ly 09/2026) → `sources/vci.py` gọi thẳng API Vietcap; tách `requirements.txt` / `requirements-dev.txt`.
 - [ ] `pytest`, `ruff`, pre-commit hook chặn commit `.env`.
-- [ ] `scripts/inventory_legacy.py`: kiểm kê dữ liệu cũ trên MinIO (AR §4.5) → `reports/inventory_legacy.md`.
 
 **Tiêu chí hoàn thành**
-- `core.storage` đọc/ghi được Parquet ở `data/` và liệt kê được file trên MinIO cũ.
+- `core.storage` đọc/ghi được Parquet ở `data/`.
 - `core.db` tạo được `data/app.db` với các bảng ở AR §4.3.
 - `git grep` không tìm thấy key/mật khẩu nào.
 - `pytest` xanh (test `paths`, `config`, `calendar`, `storage`, `db`).
-- Có báo cáo kiểm kê: số mã, khoảng năm của giá, số tin theo năm, tỉ lệ tin có PDF.
 
 **Rủi ro:** lịch sử git vẫn chứa bí mật cũ. Đổi mật khẩu là đủ; chỉ viết lại lịch sử nếu repo sẽ công khai.
 
@@ -85,7 +83,8 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 ## Giai đoạn 1 — Dữ liệu chuẩn (2–3 tuần)
 
 **Đầu việc**
-- [ ] Dựa trên báo cáo kiểm kê, quyết định chuyển gì / tải lại gì theo bảng phạm vi dữ liệu (AR §4.4); `scripts/migrate_legacy_data.py` (AR §4.5).
+- [ ] Tải lại toàn bộ từ nguồn công khai theo bảng phạm vi dữ liệu (AR §4.4) — không dùng dữ liệu MinIO cũ (AR §4.5).
+- [x] `sources/vci.py`, `pipelines/prices.py`, `pipelines/indices.py` (VNINDEX, VN30, HNXIndex) + sinh ngày nghỉ từ VN-Index — xong cho VN30.
 - [ ] Làm trọn vẹn cho **VN30** trước (giá, tin, BCTC), sau đó mới mở rộng ra universe thanh khoản.
 - [ ] `pipelines/prices.py`: OHLCV, dedup, **giá điều chỉnh** (`adj_close`), cờ trần/sàn.
 - [ ] `pipelines/corporate_actions.py`, `pipelines/indices.py` (VN-Index, VN30, chỉ số ngành).
@@ -100,17 +99,17 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 - 0 bản ghi trùng; mọi cú nhảy giá vượt biên độ đều giải thích được bằng sự kiện quyền.
 - Chạy lại pipeline 2 lần cho cùng kết quả.
 
-**Rủi ro:** vnstock đổi API hoặc giới hạn request → bọc trong adapter, retry + checkpoint.
+**Rủi ro:** Vietcap đổi API hoặc giới hạn request → bọc trong adapter, retry + checkpoint.
 
 ---
 
 ## Giai đoạn 2 — Bot tra cứu (2 tuần)
 
 **Đầu việc**
-- [ ] `bot/main.py` (long polling), `/start`, `/help` viết cho người mới.
-- [ ] `/gia` (giá cuối ngày + biểu đồ nến), `/tin`, `/bctc`, `/kythuat` (diễn giải bằng lời).
+- [x] `bot/main.py` (long polling), `/start`, `/help` viết cho người mới.
+- [ ] `/gia` (giá cuối ngày + biểu đồ nến — ✅ xong cho VN30), `/tin`, `/bctc`, `/kythuat` (diễn giải bằng lời).
 - [ ] `bot/glossary.py` + `/giaithich` + nút “Giải thích thuật ngữ”.
-- [ ] `bot/wording.py`: dòng miễn trừ chuẩn, danh sách từ cấm (AR §10.1) + test.
+- [x] `bot/wording.py`: dòng miễn trừ chuẩn, danh sách từ cấm (AR §10.1) + test.
 - [ ] Gợi ý mã khi gõ sai; cache 10 phút; giới hạn tần suất.
 
 **Tiêu chí hoàn thành**
@@ -176,7 +175,7 @@ Giai đoạn mang lại giá trị lớn nhất cho người mới, **chưa cầ
 
 **Đầu việc**
 - [ ] `realtime/state.py` (giá mới nhất trong bộ nhớ), `realtime/bus.py` (`asyncio.Queue`), bảng `news_inbox`, `alerts_sent` (AR §4.2–4.3).
-- [ ] `realtime/sources/base.py` + `vnstock_poll.py` (polling 30–60 giây) + `disclosure.py`, SSI news (polling 1–2 phút).
+- [ ] `realtime/sources/base.py` + `vci_poll.py` (polling 30–60 giây) + `disclosure.py`, SSI news (polling 1–2 phút).
 - [ ] `price_collector`, `news_collector`, `news_worker` (dùng lại code GĐ 3); tin ghi vào `news_inbox` trước khi xử lý để không mất khi tiến trình chết.
 - [ ] `realtime/health.py`: heartbeat, đo độ trễ, báo admin.
 - [ ] `/gia` đọc `realtime/state` trong phiên; áp dụng `PRICE_DELAY_MINUTES` cho người dùng `public` (AR §10.3).
@@ -188,7 +187,7 @@ Giai đoạn mang lại giá trị lớn nhất cho người mới, **chưa cầ
 - Chạy 10 phiên liên tục; tự phục hồi sau khi rút mạng giả lập; không cảnh báo trùng.
 - Bot hiển thị “dữ liệu trễ” khi nguồn chậm.
 
-**Rủi ro:** polling vnstock bị chặn hoặc hỏng → GĐ 10 chuyển sang nguồn chính thức; trong lúc chờ, giảm tần suất polling.
+**Rủi ro:** polling Vietcap bị chặn hoặc hỏng → GĐ 10 chuyển sang nguồn chính thức; trong lúc chờ, giảm tần suất polling.
 
 ---
 
