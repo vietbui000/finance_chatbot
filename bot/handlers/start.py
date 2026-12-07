@@ -15,8 +15,9 @@ Mình giúp bạn xem nhanh tình hình một mã bằng ngôn ngữ dễ hiểu
 <b>Thử ngay:</b>
 • /gia FPT — giá phiên gần nhất và biểu đồ 3 tháng
 • /tin FPT — tin mới nhất, kèm link bài gốc và file PDF
+• /bctc FPT — báo cáo tài chính quý gần nhất, kèm giải thích chỉ số
 
-<b>Sắp có:</b> tổng quan một mã, báo cáo tài chính, chỉ báo kỹ thuật, \
+<b>Sắp có:</b> tổng quan một mã, chỉ báo kỹ thuật, \
 cảnh báo biến động, dự báo xác suất nhiều khung thời gian.
 
 Gõ /help để xem hướng dẫn.
@@ -35,6 +36,11 @@ HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
   • 🏛 công bố chính thức của Sở giao dịch (HOSE, HNX…)
   • 📄 báo chí và nguồn khác
   • 📎 PDF: tài liệu gốc đính kèm (nghị quyết, báo cáo…)
+
+<b>/bctc &lt;mã&gt;</b> — báo cáo tài chính, ví dụ <code>/bctc FPT</code>
+  • Doanh thu, lợi nhuận 4 quý gần nhất, so với cùng kỳ năm trước
+  • Tổng tài sản, nợ phải trả, vốn chủ sở hữu
+  • ROE, biên lợi nhuận, P/E, P/B… kèm cách hiểu từng chỉ số
 
 <b>Giải thích nhanh</b>
 • <b>Giá đã điều chỉnh</b>: khi công ty chia cổ tức hoặc tách cổ phiếu, giá quá khứ \
