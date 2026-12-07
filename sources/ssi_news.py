@@ -58,9 +58,12 @@ class SsiNewsClient(ApiClient):
             "language": "vi",
         }
         j = self._request("GET", URL, params=params)
-        if not isinstance(j, dict) or not isinstance(j.get("data"), list):
+        data = j.get("data") if isinstance(j, dict) else "?"
+        if data is None:  # khoảng không có tin: SSI trả data=null, total=0
+            data = []
+        if not isinstance(data, list):
             raise SsiError(f"Phản hồi lạ cho {symbol}: {str(j)[:200]}")
-        return j["data"], int((j.get("paging") or {}).get("total") or 0)
+        return data, int((j.get("paging") or {}).get("total") or 0)
 
     def company_news(self, symbol: str, start: date, end: date) -> list[dict]:
         """Mọi tin của một mã trong [start, end], tự chia khoảng ≤180 ngày và lật trang."""

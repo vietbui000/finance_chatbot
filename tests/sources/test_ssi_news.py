@@ -36,3 +36,18 @@ def test_bad_request_raises_instead_of_silently_stopping():
 
     with pytest.raises(SsiError):
         _client(handler).company_news("FPT", date(2025, 1, 1), date(2025, 1, 31))
+
+
+def test_window_without_news_returns_empty_not_error():
+    def handler(req):
+        return httpx.Response(200, json={"code": "SUCCESS", "data": None, "paging": {"total": 0, "page": 1}})
+
+    assert _client(handler).company_news("MZG", date(2025, 1, 1), date(2025, 12, 31)) == []
+
+
+def test_unexpected_payload_still_raises():
+    def handler(req):
+        return httpx.Response(200, json={"data": "oops"})
+
+    with pytest.raises(SsiError):
+        _client(handler).company_news("FPT", date(2025, 1, 1), date(2025, 1, 31))
