@@ -51,6 +51,11 @@ def disclosure_raw(exchange: str, d: date | str) -> str:
     return f"raw/news/disclosure/{_safe(exchange.upper())}/{_d(d)}.json"
 
 
+def news_raw_archive(source: str, ticker: str) -> str:
+    """Bản gốc của một đợt nhập lớn (vd. tin cũ), nén thành một file mỗi mã."""
+    return f"raw/news/{_safe(source)}/{_ticker(ticker)}/archive.parquet"
+
+
 def news_pdf(ticker: str, news_id: str) -> str:
     return f"raw/news/pdf/{_ticker(ticker)}/{_safe(str(news_id))}.pdf"
 

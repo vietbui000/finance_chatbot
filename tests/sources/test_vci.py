@@ -65,7 +65,7 @@ def test_ohlcv_batches_symbols_and_sends_range():
 
 
 def test_retries_on_server_error(monkeypatch):
-    monkeypatch.setattr("sources.vci.time.sleep", lambda s: None)
+    monkeypatch.setattr("sources.http.time.sleep", lambda s: None)
     calls = {"n": 0}
 
     def handler(req):
@@ -79,7 +79,7 @@ def test_retries_on_server_error(monkeypatch):
 
 
 def test_client_error_is_not_retried(monkeypatch):
-    monkeypatch.setattr("sources.vci.time.sleep", lambda s: None)
+    monkeypatch.setattr("sources.http.time.sleep", lambda s: None)
     calls = {"n": 0}
 
     def handler(req):

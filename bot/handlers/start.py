@@ -14,8 +14,9 @@ Mình giúp bạn xem nhanh tình hình một mã bằng ngôn ngữ dễ hiểu
 
 <b>Thử ngay:</b>
 • /gia FPT — giá phiên gần nhất và biểu đồ 3 tháng
+• /tin FPT — tin mới nhất, kèm link bài gốc và file PDF
 
-<b>Sắp có:</b> tổng quan một mã, tin tức, báo cáo tài chính, chỉ báo kỹ thuật, \
+<b>Sắp có:</b> tổng quan một mã, báo cáo tài chính, chỉ báo kỹ thuật, \
 cảnh báo biến động, dự báo xác suất nhiều khung thời gian.
 
 Gõ /help để xem hướng dẫn.
@@ -30,6 +31,11 @@ HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
   • Vùng giá cao/thấp nhất 52 tuần
   • Biểu đồ nến 3 tháng, đường trung bình 20 phiên
 
+<b>/tin &lt;mã&gt;</b> — 8 tin mới nhất, ví dụ <code>/tin FPT</code>
+  • 🏛 công bố chính thức của Sở giao dịch (HOSE, HNX…)
+  • 📄 báo chí và nguồn khác
+  • 📎 PDF: tài liệu gốc đính kèm (nghị quyết, báo cáo…)
+
 <b>Giải thích nhanh</b>
 • <b>Giá đã điều chỉnh</b>: khi công ty chia cổ tức hoặc tách cổ phiếu, giá quá khứ \
 được tính lại để so sánh công bằng với giá hiện tại.
@@ -37,7 +43,7 @@ HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
 nhiều người quan tâm hơn.
 • <b>Nến xanh/đỏ</b>: phiên đóng cửa cao hơn/thấp hơn giá mở cửa.
 
-Hiện có dữ liệu cho nhóm VN30; các mã khác sẽ được bổ sung dần.
+Dữ liệu gồm mọi cổ phiếu đang niêm yết trên HOSE, HNX và UPCOM.
 
 {wording.DISCLAIMER}"""
 

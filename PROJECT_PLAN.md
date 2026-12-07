@@ -62,13 +62,13 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 ## Giai đoạn 0 — Dọn nền (1 tuần)
 
 **Đầu việc**
-- [ ] **Báo người quản lý máy chủ MinIO cũ (nơi làm việc trước) khoá tài khoản** — thông tin đăng nhập từng nằm trong code; xoá `MINIO_*` khỏi `.env`. Tạo bot qua @BotFather, lấy user ID admin.
-- [ ] Commit chốt trạng thái hiện tại (sau khi quét bí mật).
-- [ ] Gỡ mọi giá trị bí mật khỏi `docker-compose.yml` và `config/settings.py`; dùng `.env` + `.env.example`. `.gitignore` thêm `data/`, `logs/`, `.env`.
-- [ ] Chuyển `ingestion/`, `processing/`, `utils/`, `features/` cũ, `main.py`, `generate_tickers.py` vào `legacy/`.
-- [ ] Dựng `core/`: `config.py`, `storage.py` (backend `local` + `minio`), `db.py` (SQLite + migrations), `paths.py`, `tickers.py`, `calendar.py` (ngày giao dịch, ngày lễ, giờ phiên), `log.py`.
+- [x] MinIO (của anh mentor, đã đồng ý cho dùng): bot chỉ dùng thư mục con `MINIO_PREFIX` trong bucket chung; mật khẩu cũ đã gỡ khỏi lịch sử git trước khi push. Tạo bot qua @BotFather, lấy user ID admin.
+- [x] Commit chốt trạng thái hiện tại (sau khi quét bí mật).
+- [x] Gỡ mọi giá trị bí mật khỏi `docker-compose.yml` và `config/settings.py`; dùng `.env` + `.env.example`. `.gitignore` thêm `data/`, `logs/`, `.env`.
+- [x] Chuyển `ingestion/`, `processing/`, `utils/`, `features/` cũ, `main.py`, `generate_tickers.py` vào `legacy/`.
+- [x] Dựng `core/`: `config.py`, `storage.py` (backend `local` + `minio`), `db.py` (SQLite + migrations), `paths.py`, `tickers.py`, `calendar.py` (ngày giao dịch, ngày lễ, giờ phiên), `log.py`.
 - [x] Bỏ vnstock (bị PyPI cách ly 09/2026) → `sources/vci.py` gọi thẳng API Vietcap; tách `requirements.txt` / `requirements-dev.txt`.
-- [ ] `pytest`, `ruff`, pre-commit hook chặn commit `.env`.
+- [x] `pytest`, `ruff`, pre-commit hook chặn commit `.env`.
 
 **Tiêu chí hoàn thành**
 - `core.storage` đọc/ghi được Parquet ở `data/`.
@@ -83,8 +83,8 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 ## Giai đoạn 1 — Dữ liệu chuẩn (2–3 tuần)
 
 **Đầu việc**
-- [ ] Tải lại toàn bộ từ nguồn công khai theo bảng phạm vi dữ liệu (AR §4.4) — không dùng dữ liệu MinIO cũ (AR §4.5).
-- [x] `sources/vci.py`, `pipelines/prices.py`, `pipelines/indices.py` (VNINDEX, VN30, HNXIndex) + sinh ngày nghỉ từ VN-Index — xong cho VN30.
+- [ ] Tải lại từ nguồn công khai theo bảng phạm vi dữ liệu (AR §4.4). Dữ liệu MinIO cũ: chỉ **tin SSI** đáng dùng lại (516k tin 2019–05/2026, cần khử trùng và tải bù 12/2020–11/2021); giá và BCTC cũ không dùng (kiểm kê 07/12/2026).
+- [x] `sources/vci.py`, `pipelines/prices.py`, `pipelines/indices.py` (VNINDEX, VN30, HNXIndex) + sinh ngày nghỉ từ VN-Index — ✅ toàn thị trường: 1.516 cổ phiếu HOSE/HNX/UPCOM, ~4 triệu phiên, lưu trên MinIO.
 - [ ] Làm trọn vẹn cho **VN30** trước (giá, tin, BCTC), sau đó mới mở rộng ra universe thanh khoản.
 - [ ] `pipelines/prices.py`: OHLCV, dedup, **giá điều chỉnh** (`adj_close`), cờ trần/sàn.
 - [ ] `pipelines/corporate_actions.py`, `pipelines/indices.py` (VN-Index, VN30, chỉ số ngành).
@@ -107,10 +107,10 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 
 **Đầu việc**
 - [x] `bot/main.py` (long polling), `/start`, `/help` viết cho người mới.
-- [ ] `/gia` (giá cuối ngày + biểu đồ nến — ✅ xong cho VN30), `/tin`, `/bctc`, `/kythuat` (diễn giải bằng lời).
+- [ ] `/gia` (giá cuối ngày + biểu đồ nến — ✅ xong, toàn thị trường), `/tin`, `/bctc`, `/kythuat` (diễn giải bằng lời).
 - [ ] `bot/glossary.py` + `/giaithich` + nút “Giải thích thuật ngữ”.
 - [x] `bot/wording.py`: dòng miễn trừ chuẩn, danh sách từ cấm (AR §10.1) + test.
-- [ ] Gợi ý mã khi gõ sai; cache 10 phút; giới hạn tần suất.
+- [x] Gợi ý mã khi gõ sai; cache 10 phút; giới hạn tần suất.
 
 **Tiêu chí hoàn thành**
 - Mọi lệnh trả lời < 3 giây (có cache < 1 giây).

@@ -80,3 +80,37 @@ def test_candles_png():
     )
     png = charts.candles(df, "FPT — 3 tháng gần nhất")
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_news_text_escapes_and_links():
+    from datetime import datetime
+
+    from bot.handlers import tin
+    from bot.services.news import NewsItem
+
+    items = [
+        NewsItem(
+            datetime(2026, 12, 5, 17, 26),
+            "HOSE",
+            "FPT: <Nghị quyết> & cổ tức",
+            "https://hsx.vn/a?x=1&y=2",
+            "https://f/a.pdf",
+        ),
+        NewsItem(datetime(2026, 12, 4, 9, 0), "CafeF", "Bài báo", None, None),
+    ]
+    text = tin.news_text("FPT", items)
+    assert "&lt;Nghị quyết&gt; &amp; cổ tức" in text
+    assert 'href="https://hsx.vn/a?x=1&amp;y=2"' in text and "📎 PDF" in text
+    assert text.count("🏛") == 2 and "📄" in text  # 1 tin chính thức + chú thích
+    assert wording.check(text) == []
+    assert "Chưa có tin" in tin.news_text("XYZ", [])
+
+
+def test_news_text_fits_telegram_limit():
+    from datetime import datetime
+
+    from bot.handlers import tin
+    from bot.services.news import NewsItem
+
+    long = [NewsItem(datetime(2026, 1, 1), "HOSE", "x" * 900, "https://a", "https://b.pdf")] * 8
+    assert len(tin.news_text("FPT", long)) <= 4096
