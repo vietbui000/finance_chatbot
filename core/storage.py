@@ -173,12 +173,21 @@ def minio_client(settings: Settings | None = None) -> Minio:
     s = settings or get_settings()
     if not s.minio_configured:
         raise RuntimeError("Chưa cấu hình MINIO_ENDPOINT / MINIO_ACCESS_KEY / MINIO_SECRET_KEY trong .env")
+    import urllib3
+
     endpoint = s.minio_endpoint.removeprefix("https://").removeprefix("http://").rstrip("/")
+    # Pool mặc định của minio chỉ giữ 10 kết nối; pipeline đọc/ghi 16 luồng song song.
+    http = urllib3.PoolManager(
+        maxsize=32,
+        timeout=urllib3.Timeout(connect=10, read=120),
+        retries=urllib3.Retry(total=3, backoff_factor=0.5, status_forcelist=[500, 502, 503, 504]),
+    )
     return Minio(
         endpoint,
         access_key=s.minio_access_key.get_secret_value(),
         secret_key=s.minio_secret_key.get_secret_value(),
         secure=s.minio_secure,
+        http_client=http,
     )
 
 

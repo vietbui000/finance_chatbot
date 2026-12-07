@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import difflib
 import re
+import time
 from dataclasses import dataclass
 from datetime import date
 
@@ -53,11 +54,20 @@ class PriceSnapshot:
         return self.volume / self.avg_volume_20 if self.avg_volume_20 else None
 
 
+AVAILABLE_TTL = 600  # giây — danh sách mã chỉ đổi khi pipeline chạy (ARCHITECTURE §8.5: cache 10 phút)
+_available_cache: dict[int, tuple[float, list[str]]] = {}
+
+
 def available(storage: Storage | None = None) -> list[str]:
-    """Các mã đã có dữ liệu giá."""
+    """Các mã đã có dữ liệu giá (nhớ tạm 10 phút: liệt kê ~1.500 file trên MinIO mất ~1 s)."""
     storage = storage or get_storage()
+    hit = _available_cache.get(id(storage))
+    if hit and time.monotonic() - hit[0] < AVAILABLE_TTL:
+        return hit[1]
     prefix = "processed/prices/"
-    return sorted(k[len(prefix) : -len(".parquet")] for k in storage.list(prefix) if k.endswith(".parquet"))
+    out = sorted(k[len(prefix) : -len(".parquet")] for k in storage.list(prefix) if k.endswith(".parquet"))
+    _available_cache[id(storage)] = (time.monotonic(), out)
+    return out
 
 
 def resolve(text: str, storage: Storage | None = None) -> Resolved:
@@ -67,8 +77,27 @@ def resolve(text: str, storage: Storage | None = None) -> Resolved:
     if t in have:
         return Resolved(t, True, [])
     known = _TICKER_RE.match(t) is not None and tickers.is_valid(t)
-    suggestions = difflib.get_close_matches(t, have, n=3, cutoff=0.5)
-    return Resolved(None, known, suggestions)
+    return Resolved(None, known, suggest(t, have))
+
+
+def _common_prefix(a: str, b: str) -> int:
+    n = 0
+    for x, y in zip(a, b, strict=False):
+        if x != y:
+            break
+        n += 1
+    return n
+
+
+def suggest(t: str, have: list[str], n: int = 3) -> list[str]:
+    """Mã gần giống; ưu tiên trùng phần đầu (người dùng hay gõ sai chữ cuối: FPX → FPT)."""
+    m = difflib.SequenceMatcher(b=t)
+    scored = []
+    for c in have:
+        m.set_seq1(c)
+        if m.ratio() >= 0.5:
+            scored.append((-_common_prefix(t, c), -m.ratio(), c))
+    return [c for *_, c in sorted(scored)[:n]]
 
 
 def load_prices(ticker: str, storage: Storage | None = None) -> pd.DataFrame:

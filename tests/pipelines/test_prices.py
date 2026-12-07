@@ -136,3 +136,19 @@ def test_clean_drops_segment_before_long_gap():
     new = bars("2018-05-17", "2018-06-29", close=31.0)
     out = prices.clean(pd.concat([old, new], ignore_index=True), date(2018, 6, 29), trim_leading=True)
     assert out.date.min() == pd.Timestamp("2018-05-17")
+
+
+def test_clean_drops_zero_close_and_fills_bad_ohl():
+    df = bars("2026-12-01", "2026-12-03")
+    df.loc[1, ["low", "close"]] = [0.0, 0.0]  # nguồn lỗi: close = 0 (như QNS 23/07/2018)
+    df.loc[2, "open"] = -1.0  # open âm → lấy theo close
+    out = prices.clean(df, date(2026, 12, 3))
+    assert len(out) == 2 and pd.Timestamp("2026-12-02") not in set(out["date"])
+    assert out.loc[1, "open"] == out.loc[1, "close"]
+    assert prices.validate(out) == []
+
+
+def test_validate_ignores_jumps_on_zero_volume_bars():
+    df = bars("2026-12-01", "2026-12-04")
+    df.loc[2, ["open", "high", "low", "close", "volume"]] = [300, 300, 300, 300, 0]  # nến không giao dịch, giá lệch
+    assert prices.validate(df) == []

@@ -37,7 +37,7 @@ HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
 nhiều người quan tâm hơn.
 • <b>Nến xanh/đỏ</b>: phiên đóng cửa cao hơn/thấp hơn giá mở cửa.
 
-Hiện có dữ liệu cho nhóm VN30; các mã khác sẽ được bổ sung dần.
+Dữ liệu gồm mọi cổ phiếu đang niêm yết trên HOSE, HNX và UPCOM.
 
 {wording.DISCLAIMER}"""
 

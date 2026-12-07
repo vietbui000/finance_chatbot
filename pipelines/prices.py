@@ -3,6 +3,7 @@
     python -m pipelines.prices --group VN30          # cập nhật VN30 (tải 45 ngày gần nhất)
     python -m pipelines.prices --ticker FPT VCB      # vài mã
     python -m pipelines.prices --group VN30 --full   # tải lại toàn bộ lịch sử từ 2010
+    python -m pipelines.prices --group HOSE HNX UPCOM  # toàn thị trường (chỉ cổ phiếu)
 
 Nguồn: Vietcap (giá **đã điều chỉnh**). Cách cập nhật:
 1. Tải N ngày gần nhất, bỏ nến của phiên chưa kết thúc.
@@ -17,6 +18,7 @@ from __future__ import annotations
 import argparse
 import logging
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
@@ -34,6 +36,8 @@ RELIST_GAP_DAYS = 180  # khoảng trống dài hơn → coi phần trước là 
 ADJUST_TOLERANCE = 0.002  # lệch > 0,2% ở phiên trùng → coi là đã điều chỉnh lại lịch sử
 DAY_FINAL_AT = time(15, 0)  # sau giờ này nến trong ngày mới được coi là chốt
 COLUMNS = ["date", "open", "high", "low", "close", "volume", "value"]
+CHUNK = 150  # số mã mỗi lô khi chạy nhiều mã — giới hạn RAM khi tải toàn bộ lịch sử
+IO_WORKERS = 16  # đọc/ghi kho song song — quan trọng khi kho là MinIO (mỗi thao tác ~0,1–0,2 s)
 
 
 @dataclass
@@ -93,7 +97,18 @@ def clean(df: pd.DataFrame, final_day: date, value_mode: str = "estimate", trim_
         if traded.any():
             out = out.loc[traded.idxmax() :].reset_index(drop=True)
 
-    ohlc = out[["open", "high", "low", "close"]]
+    # Giá <= 0 là lỗi nguồn (vd. QNS 23/07/2018 close=0) → coi như thiếu.
+    # Thiếu close thì bỏ cả phiên (không bịa giá); thiếu open/high/low thì lấy theo close.
+    px = ["open", "high", "low", "close"]
+    out[px] = out[px].where(out[px] > 0)
+    bad = out["close"].isna()
+    if bad.any():
+        log.info("Bỏ %d phiên không có giá đóng cửa hợp lệ: %s", int(bad.sum()), _dates(out.loc[bad, "date"]))
+        out = out[~bad].reset_index(drop=True)
+    for c in ("open", "high", "low"):
+        out[c] = out[c].fillna(out["close"])
+
+    ohlc = out[px]
     out["high"], out["low"] = ohlc.max(axis=1), ohlc.min(axis=1)
 
     if value_mode == "estimate":
@@ -102,6 +117,11 @@ def clean(df: pd.DataFrame, final_day: date, value_mode: str = "estimate", trim_
         avg = out["value"] / out["volume"].where(out["volume"] > 0)
         out.loc[avg < 100, "value"] = out["value"] * 1e6
     return out
+
+
+def _dates(s: pd.Series, n: int = 5) -> str:
+    d = [x.date().isoformat() for x in s.head(n)]
+    return ", ".join(d) + (" …" if len(s) > n else "")
 
 
 def count_hl_fixes(df: pd.DataFrame) -> int:
@@ -126,9 +146,12 @@ def validate(df: pd.DataFrame) -> list[str]:
         issues.append(f"{int(bad_hl.sum())} phiên có high/low không khớp open/close")
     if (df["volume"] < 0).any():
         issues.append("khối lượng âm")
-    jumps = df["close"].pct_change().abs()
+    # Chỉ xét phiên có giao dịch: mã thanh khoản thấp có nhiều nến KL=0 với giá tham chiếu lệch,
+    # không phải lỗi dữ liệu (xem reports/data_quality).
+    traded = df.loc[df["volume"] > 0, "close"]
+    jumps = traded.pct_change().abs()
     if (jumps > 0.5).any():
-        issues.append(f"{int((jumps > 0.5).sum())} phiên biến động > 50% (cần kiểm tra)")
+        issues.append(f"{int((jumps > 0.5).sum())} phiên có giao dịch biến động > 50% (cần kiểm tra)")
     return issues
 
 
@@ -178,7 +201,8 @@ def update(
     report = UpdateReport()
 
     try:
-        existing = {t: _load(storage, key_fn(t)) for t in tickers}
+        with ThreadPoolExecutor(IO_WORKERS) as pool:
+            existing = dict(zip(tickers, pool.map(lambda t: _load(storage, key_fn(t)), tickers), strict=True))
         full_set = [t for t in tickers if full or existing[t].empty]
         inc_set = [t for t in tickers if t not in full_set]
 
@@ -204,10 +228,9 @@ def update(
             for t, g in df.groupby("symbol"):
                 fetched[str(t)] = g
 
-        for t in tickers:
-            if t not in fetched:
-                report.missing.append(t)
-                continue
+        report.missing = [t for t in tickers if t not in fetched]
+
+        def process(t: str) -> tuple[str, int, list[str]]:
             raw = fetched[t].drop(columns="symbol").reset_index(drop=True)
             storage.write_parquet(raw_fn(t, fetch_day), raw)
             fixes = count_hl_fixes(raw)
@@ -216,34 +239,38 @@ def update(
             is_full = t in full_set  # bản tải toàn bộ thay hẳn bản cũ, không gộp
             new = clean(raw, final_day, value_mode, trim_leading=is_full)
             merged = new if is_full else merge(existing[t], new)
-            issues = validate(merged)
-            if issues:
-                report.problems[t] = issues
-                log.warning("%s: %s", t, "; ".join(issues))
             storage.write_parquet(key_fn(t), merged)
-            report.updated[t] = int((~merged["date"].isin(existing[t]["date"])).sum())
+            return t, int((~merged["date"].isin(existing[t]["date"])).sum()), validate(merged)
+
+        with ThreadPoolExecutor(IO_WORKERS) as pool:
+            for t, new_rows, issues in pool.map(process, [t for t in tickers if t in fetched]):
+                report.updated[t] = new_rows
+                if issues:
+                    report.problems[t] = issues
+                    log.warning("%s: %s", t, "; ".join(issues))
     finally:
         if own_client:
             client.close()
     return report
 
 
-def resolve_tickers(group: str | None, tickers: list[str] | None, client: VciClient) -> list[str]:
+def resolve_tickers(groups: list[str] | None, tickers: list[str] | None, client: VciClient) -> list[str]:
     out: list[str] = []
-    if group:
-        out += client.group(group)
+    for group in groups or []:
+        # Theo sàn: chỉ lấy cổ phiếu (mã 3 ký tự), bỏ ETF/quỹ như E1VFVN30, FUEVFVND
+        out += [t for t in client.group(group) if len(t) == 3]
     if tickers:
         out += [t.strip().upper() for t in tickers]
     if not out:
         raise SystemExit("Cần --group hoặc --ticker")
-    return out
+    return list(dict.fromkeys(out))
 
 
 def main(argv: list[str] | None = None) -> None:
     from core.log import setup_logging
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--group", help="Nhóm mã: VN30, VN100, HOSE, HNX, UPCOM")
+    ap.add_argument("--group", nargs="*", help="Nhóm mã: VN30, VN100, HOSE, HNX, UPCOM (nhiều nhóm được)")
     ap.add_argument("--ticker", nargs="*", help="Danh sách mã")
     ap.add_argument("--full", action="store_true", help="Tải lại toàn bộ lịch sử")
     args = ap.parse_args(argv)
@@ -252,7 +279,14 @@ def main(argv: list[str] | None = None) -> None:
     with VciClient() as client:
         tickers = resolve_tickers(args.group, args.ticker, client)
         log.info("Cập nhật giá %d mã (full=%s)", len(tickers), args.full)
-        rep = update(tickers, full=args.full, client=client)
+        rep = UpdateReport()
+        for i in range(0, len(tickers), CHUNK):
+            part = update(tickers[i : i + CHUNK], full=args.full, client=client)
+            rep.updated |= part.updated
+            rep.refetched += part.refetched
+            rep.missing += part.missing
+            rep.problems |= part.problems
+            log.info("Lô %d/%d: %s", i // CHUNK + 1, -(-len(tickers) // CHUNK), part.summary())
     log.info("Xong: %s", rep.summary())
     if rep.missing:
         log.info("Không có dữ liệu: %s", ", ".join(rep.missing))

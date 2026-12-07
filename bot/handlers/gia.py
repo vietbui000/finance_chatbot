@@ -54,7 +54,7 @@ def price_text(s: market.PriceSnapshot) -> str:
 def not_found_text(text: str, r: market.Resolved) -> str:
     t = html.escape(text.strip().upper())
     if r.known:
-        msg = f"Mã <b>{t}</b> có trong danh mục nhưng chưa có dữ liệu giá. Hiện mới có nhóm VN30."
+        msg = f"Mã <b>{t}</b> chưa có dữ liệu giá (có thể đã huỷ niêm yết hoặc tạm ngừng giao dịch)."
     else:
         msg = f"Không tìm thấy mã <b>{t}</b>."
     if r.suggestions:

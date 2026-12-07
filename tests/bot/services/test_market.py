@@ -22,6 +22,13 @@ def _prices(n: int = 300, start: float = 50_000) -> pd.DataFrame:
     )
 
 
+@pytest.fixture(autouse=True)
+def _no_cache():
+    market._available_cache.clear()
+    yield
+    market._available_cache.clear()
+
+
 @pytest.fixture
 def storage(tmp_path):
     s = LocalStorage(tmp_path)
@@ -67,3 +74,16 @@ def test_snapshot_short_history(storage):
 def test_snapshot_empty():
     with pytest.raises(ValueError):
         market.snapshot("FPT", _prices().iloc[:0])
+
+
+def test_available_is_cached(storage, monkeypatch):
+    assert market.available(storage) == ["FPT", "FTS"]
+    storage.write_parquet(paths.price_processed("VCB"), _prices(5))
+    assert market.available(storage) == ["FPT", "FTS"]  # còn trong 10 phút → dùng bản nhớ
+    monkeypatch.setattr(market, "AVAILABLE_TTL", 0)
+    assert market.available(storage) == ["FPT", "FTS", "VCB"]
+
+
+def test_suggest_prefers_same_prefix():
+    have = ["VPX", "PXT", "PXS", "FPT", "FTS", "UCT"]
+    assert market.suggest("FPX", have)[0] == "FPT"
