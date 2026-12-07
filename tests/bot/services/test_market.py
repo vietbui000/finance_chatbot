@@ -1,0 +1,69 @@
+import pandas as pd
+import pytest
+
+from bot.services import market
+from core import paths
+from core.storage import LocalStorage
+
+
+def _prices(n: int = 300, start: float = 50_000) -> pd.DataFrame:
+    dates = pd.bdate_range("2025-01-01", periods=n)
+    close = [start + 100 * i for i in range(n)]
+    return pd.DataFrame(
+        {
+            "date": dates,
+            "open": close,
+            "high": [c + 500 for c in close],
+            "low": [c - 500 for c in close],
+            "close": close,
+            "volume": [1_000_000.0] * (n - 1) + [2_000_000.0],
+            "value": [c * 1e6 for c in close],
+        }
+    )
+
+
+@pytest.fixture
+def storage(tmp_path):
+    s = LocalStorage(tmp_path)
+    s.write_parquet(paths.price_processed("FPT"), _prices())
+    s.write_parquet(paths.price_processed("FTS"), _prices(10))
+    return s
+
+
+def test_available_and_resolve(storage):
+    assert market.available(storage) == ["FPT", "FTS"]
+    assert market.resolve(" fpt ", storage).ticker == "FPT"
+    r = market.resolve("FPX", storage)
+    assert r.ticker is None and "FPT" in r.suggestions
+
+
+def test_resolve_known_ticker_without_data(storage):
+    r = market.resolve("VCB", storage)
+    assert r.ticker is None and r.known
+
+
+def test_resolve_garbage(storage):
+    r = market.resolve("<b>", storage)
+    assert r.ticker is None and not r.known
+
+
+def test_snapshot(storage):
+    df = market.load_prices("FPT", storage)
+    s = market.snapshot("FPT", df)
+    assert s.close == 50_000 + 100 * 299
+    assert s.change == 100
+    assert s.change_pct == pytest.approx(100 / (50_000 + 100 * 298) * 100)
+    assert s.volume_ratio == pytest.approx(2.0)
+    assert s.high_52w == s.close + 500
+    assert s.low_52w == 50_000 + 100 * 50 - 500  # 250 phiên gần nhất
+    assert s.sessions == 300
+
+
+def test_snapshot_short_history(storage):
+    s = market.snapshot("FTS", market.load_prices("FTS", storage))
+    assert s.sessions == 10 and s.volume_ratio == pytest.approx(2.0)
+
+
+def test_snapshot_empty():
+    with pytest.raises(ValueError):
+        market.snapshot("FPT", _prices().iloc[:0])

@@ -1,0 +1,320 @@
+# Kế hoạch dự án — Finance Chatbot
+
+Tài liệu này chia dự án thành các giai đoạn. Mỗi giai đoạn gồm: đầu việc, sản phẩm bàn giao, **tiêu chí hoàn thành** (đo được), ước lượng thời gian và rủi ro.
+Thiết kế kỹ thuật nằm trong [ARCHITECTURE.md](ARCHITECTURE.md) (viết tắt **AR §x** = mục x). File này trả lời câu hỏi *làm gì, theo thứ tự nào, khi nào thì coi là xong*.
+
+> Ước lượng tính cho **1 người làm bán thời gian (~15 giờ/tuần)**. Nếu làm toàn thời gian thì chia khoảng 2,5.
+
+---
+
+## Định hướng sản phẩm
+
+Bot giúp nhà đầu tư — đặc biệt là **người mới** — có **cái nhìn tổng quan** về mã và thị trường, kèm **dự báo xác suất** nhiều khung thời gian và **cảnh báo gần thời gian thực**.
+
+Nguyên tắc sắp xếp thứ tự:
+1. **Giá trị sớm cho người dùng:** thẻ tổng quan và kiểm tra rủi ro (không cần ML) ra trước — đã hữu ích cho người mới.
+2. **Đo trước, dự báo sau:** hạ tầng đánh giá chống rò rỉ xây xong **trước** model đầu tiên.
+3. **Khung dài trước, khung ngắn sau:** 1 tháng → 1 tuần → 1 phiên. Khung càng ngắn càng khó và càng dễ tự lừa mình.
+4. **Thời gian thực làm 2 bước:** polling đơn giản trước, streaming chính thức sau.
+5. **Gọn & 0 đồng:** một máy, một tiến trình, SQLite + Parquet; không Docker, Redis hay PostgreSQL cho tới khi có số đo cho thấy cần (AR §2.4).
+6. **Dữ liệu có chọn lọc:** VN30 trước, rồi mở rộng; lấy lịch sử theo bảng AR §4.4, không “lấy hết mọi thứ”.
+
+---
+
+## Tổng quan
+
+| GĐ | Tên | Kết quả chính | Ước lượng | Phụ thuộc |
+|---|---|---|---|---|
+| 0 | Dọn nền | Repo sạch, `core/` chạy được, bí mật an toàn | 1 tuần | — |
+| 1 | Dữ liệu chuẩn | Giá điều chỉnh, chỉ số, tin, BCTC, khối ngoại + kiểm tra chất lượng | 2–3 tuần | 0 |
+| 2 | Bot tra cứu | `/gia`, `/tin`, `/bctc`, `/kythuat`, `/giaithich` | 2 tuần | 1 |
+| 3 | PDF & độ tin cậy | Đọc PDF (text + OCR), nhãn ✅🟢⚪ | 2–3 tuần | 1 |
+| 4 | Tự động hoá cuối ngày | Scheduler hằng ngày, báo lỗi admin | 1 tuần | 1, 3 |
+| 5 | **Tổng quan & rủi ro** | `/tongquan` (chưa dự báo), `/kiemtra`, `/danhmuc`, `/thitruong` | 2–3 tuần | 2, 4 |
+| 6 | Thời gian thực A | Polling giá & tin, hàng đợi trong bộ nhớ, cảnh báo tin ✅, `/theodoi` | 2–3 tuần | 3, 5 |
+| 7 | Đánh giá & nghiên cứu yếu tố | Hạ tầng chống rò rỉ, báo cáo yếu tố, `/xephang` bản 0 | 3–4 tuần | 4 |
+| 8 | Tác động tin tức | Event study, phân loại sự kiện, `/tacdong` | 3–4 tuần | 3, 7 |
+| 9 | **Dự báo đa khung** | 1 tháng → 1 tuần → 1 phiên, `/dubao`, `/hieuqua` công khai | 5–7 tuần | 7 (8 cho feature tin) |
+| 10 | Thời gian thực B | Streaming chính thức, nến 1 phút, cảnh báo giá/khối lượng | 2–3 tuần | 6 |
+| 11 | Vận hành & nâng cao | Deploy, pháp lý, hỏi đáp LLM, `/tuongtu`, nâng cấp thuật toán | liên tục | 9 |
+
+```
+0 ─► 1 ─┬─► 2 ──────────┐
+        ├─► 3 ─► 4 ─────┴─► 5 ─► 6 ─────────────► 10
+        │        │
+        │        └─► 7 ─┬─► 8 ─┐
+        │               └──────┴─► 9 ─► 11
+```
+
+**Các mốc phát hành:**
+
+| Mốc | Sau GĐ | Người dùng có gì | Tổng thời gian (ước lượng) |
+|---|---|---|---|
+| **M1 — Tra cứu** | 2 | Giá, tin, BCTC, kỹ thuật cuối ngày | ~6 tuần |
+| **M2 — Tổng quan cho người mới** | 5 | Thẻ tổng quan, kiểm tra rủi ro, danh mục, thị trường | ~14 tuần |
+| **M3 — Theo dõi** | 6 | Cảnh báo tin chính thức gần thời gian thực | ~17 tuần |
+| **M4 — Dự báo** | 9 | Dự báo 3 khung trong `/tongquan`, xếp hạng, độ chính xác công khai | ~30 tuần |
+
+GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4, song song với 5–6.
+
+---
+
+## Giai đoạn 0 — Dọn nền (1 tuần)
+
+**Đầu việc**
+- [ ] **Báo người quản lý máy chủ MinIO cũ (nơi làm việc trước) khoá tài khoản** — thông tin đăng nhập từng nằm trong code; xoá `MINIO_*` khỏi `.env`. Tạo bot qua @BotFather, lấy user ID admin.
+- [ ] Commit chốt trạng thái hiện tại (sau khi quét bí mật).
+- [ ] Gỡ mọi giá trị bí mật khỏi `docker-compose.yml` và `config/settings.py`; dùng `.env` + `.env.example`. `.gitignore` thêm `data/`, `logs/`, `.env`.
+- [ ] Chuyển `ingestion/`, `processing/`, `utils/`, `features/` cũ, `main.py`, `generate_tickers.py` vào `legacy/`.
+- [ ] Dựng `core/`: `config.py`, `storage.py` (backend `local` + `minio`), `db.py` (SQLite + migrations), `paths.py`, `tickers.py`, `calendar.py` (ngày giao dịch, ngày lễ, giờ phiên), `log.py`.
+- [x] Bỏ vnstock (bị PyPI cách ly 09/2026) → `sources/vci.py` gọi thẳng API Vietcap; tách `requirements.txt` / `requirements-dev.txt`.
+- [ ] `pytest`, `ruff`, pre-commit hook chặn commit `.env`.
+
+**Tiêu chí hoàn thành**
+- `core.storage` đọc/ghi được Parquet ở `data/`.
+- `core.db` tạo được `data/app.db` với các bảng ở AR §4.3.
+- `git grep` không tìm thấy key/mật khẩu nào.
+- `pytest` xanh (test `paths`, `config`, `calendar`, `storage`, `db`).
+
+**Rủi ro:** lịch sử git vẫn chứa bí mật cũ. Đổi mật khẩu là đủ; chỉ viết lại lịch sử nếu repo sẽ công khai.
+
+---
+
+## Giai đoạn 1 — Dữ liệu chuẩn (2–3 tuần)
+
+**Đầu việc**
+- [ ] Tải lại toàn bộ từ nguồn công khai theo bảng phạm vi dữ liệu (AR §4.4) — không dùng dữ liệu MinIO cũ (AR §4.5).
+- [x] `sources/vci.py`, `pipelines/prices.py`, `pipelines/indices.py` (VNINDEX, VN30, HNXIndex) + sinh ngày nghỉ từ VN-Index — xong cho VN30.
+- [ ] Làm trọn vẹn cho **VN30** trước (giá, tin, BCTC), sau đó mới mở rộng ra universe thanh khoản.
+- [ ] `pipelines/prices.py`: OHLCV, dedup, **giá điều chỉnh** (`adj_close`), cờ trần/sàn.
+- [ ] `pipelines/corporate_actions.py`, `pipelines/indices.py` (VN-Index, VN30, chỉ số ngành).
+- [ ] `pipelines/foreign_flow.py` — nếu nguồn có dữ liệu khối ngoại.
+- [ ] `pipelines/news.py`: SSI + công bố thông tin, dedup, giờ công bố chuẩn múi giờ; phân loại sơ bộ theo từ khoá tiêu đề (`config/news_types.yaml`) để quyết định có tải PDF hay không.
+- [ ] `pipelines/financials.py`: BCTC năm + quý, **kèm ngày công bố**.
+- [ ] Danh sách mã gồm cả **mã đã huỷ niêm yết**.
+- [ ] `scripts/data_quality_report.py`: ngày thiếu, giá âm/0, nhảy giá > biên độ, trùng lặp.
+
+**Tiêu chí hoàn thành**
+- VN30: giá từ ~2016, BCTC từ ~2015, tin (tiêu đề) từ ~2018. Universe thanh khoản: ≥ 95% mã có lịch sử giá ≥ 5 năm (hoặc từ ngày niêm yết).
+- 0 bản ghi trùng; mọi cú nhảy giá vượt biên độ đều giải thích được bằng sự kiện quyền.
+- Chạy lại pipeline 2 lần cho cùng kết quả.
+
+**Rủi ro:** Vietcap đổi API hoặc giới hạn request → bọc trong adapter, retry + checkpoint.
+
+---
+
+## Giai đoạn 2 — Bot tra cứu (2 tuần)
+
+**Đầu việc**
+- [x] `bot/main.py` (long polling), `/start`, `/help` viết cho người mới.
+- [ ] `/gia` (giá cuối ngày + biểu đồ nến — ✅ xong cho VN30), `/tin`, `/bctc`, `/kythuat` (diễn giải bằng lời).
+- [ ] `bot/glossary.py` + `/giaithich` + nút “Giải thích thuật ngữ”.
+- [x] `bot/wording.py`: dòng miễn trừ chuẩn, danh sách từ cấm (AR §10.1) + test.
+- [ ] Gợi ý mã khi gõ sai; cache 10 phút; giới hạn tần suất.
+
+**Tiêu chí hoàn thành**
+- Mọi lệnh trả lời < 3 giây (có cache < 1 giây).
+- ≥ 40 thuật ngữ trong glossary.
+- Bot không gọi API bên ngoài; có test định dạng tin nhắn và test từ cấm.
+
+---
+
+## Giai đoạn 3 — PDF & độ tin cậy (2–3 tuần)
+
+**Đầu việc**
+- [ ] Lấy mẫu ~200 tin có PDF: tỉ lệ PDF có lớp chữ / scan / lỗi tải.
+- [ ] `pipelines/cleaning/pdf_extractor.py`: pdfplumber → OCR Tesseract `vie` khi cần.
+- [ ] `pipelines/news_pdf.py`, `pipelines/credibility.py`, `config/trusted_sources.yaml`.
+- [ ] Viết các hàm xử lý tin dạng **xử lý từng tin một** để GĐ 6 dùng lại trong phiên.
+- [ ] `/tin` hiển thị ✅🟢⚪ và link PDF.
+
+**Tiêu chí hoàn thành**
+- ≥ 95% PDF có lớp chữ trích xuất đúng (kiểm tay 50 file).
+- OCR: tỉ lệ lỗi ký tự < 5% trên 20 file scan.
+- Kiểm tay 100 tin: ≥ 90% gán đúng tier.
+
+**Rủi ro:** OCR sai dấu, sai số trong bảng → thử VietOCR/PaddleOCR; con số quan trọng đối chiếu BCTC.
+
+---
+
+## Giai đoạn 4 — Tự động hoá cuối ngày (1 tuần)
+
+**Đầu việc**
+- [ ] `jobs/scheduler.py` theo AR §5.2; bỏ qua ngày nghỉ (từ `core/calendar.py`).
+- [ ] `app/main.py`: một tiến trình chạy bot + lịch jobs; task nặng chạy trong tiến trình con.
+- [ ] Bảng `job_runs`; chạy bù task chưa xong khi khởi động lại; job lỗi → nhắn admin.
+- [ ] Tự khởi động lại khi tiến trình chết (Task Scheduler / NSSM) + sao lưu `data/` hằng đêm (AR §11).
+- [ ] Lệnh admin `/trangthai`.
+
+**Tiêu chí hoàn thành:** chạy 10 phiên liên tục không cần can thiệp tay; mọi lỗi được báo.
+
+---
+
+## Giai đoạn 5 — Tổng quan & rủi ro (2–3 tuần) → **Mốc M2**
+
+Giai đoạn mang lại giá trị lớn nhất cho người mới, **chưa cần ML**.
+
+**Đầu việc**
+- [ ] `features/technical.py`, `features/fundamental.py`, `features/risk.py` (AR §9.6): độ biến động, tháng xấu nhất, VaR 95% 1 tháng quy ra tiền, beta, thanh khoản.
+- [ ] `features/market.py` + `ml/regime.py` bản luật cố định (AR §9.3).
+- [ ] `bot/services/overview.py`: thẻ `/tongquan` (AR §8.2) — xu hướng, thị trường, định giá, tin, rủi ro, “Người mới nên biết”. Mục dự báo hiển thị “đang phát triển”.
+- [ ] Luật “đèn giao thông” xu hướng và rủi ro — viết thành bảng luật rõ ràng, có test.
+- [ ] `/kiemtra` (AR §8.4).
+- [ ] Bảng SQLite `users`, `portfolio` + `/danhmuc`: tỉ trọng, tập trung ngành, VaR danh mục, tương quan.
+- [ ] `/thitruong` + task `send_market_summary` 17:15 cho người đăng ký.
+- [ ] `/xoadulieu`.
+
+**Tiêu chí hoàn thành**
+- 5 người mới (bạn bè, người thân) đọc thẻ `/tongquan` và trả lời được: *“mã này đang xu hướng gì, rủi ro cỡ nào, có tin gì quan trọng”* mà không cần hỏi thêm.
+- Rủi ro quy ra tiền kiểm chứng ngược: VaR 95% 1 tháng bị vượt khoảng 5% số tháng trong lịch sử (± sai số hợp lý).
+- Không tin nhắn nào lọt từ cấm (test tự động).
+
+---
+
+## Giai đoạn 6 — Thời gian thực A: polling (2–3 tuần) → **Mốc M3**
+
+**Đầu việc**
+- [ ] `realtime/state.py` (giá mới nhất trong bộ nhớ), `realtime/bus.py` (`asyncio.Queue`), bảng `news_inbox`, `alerts_sent` (AR §4.2–4.3).
+- [ ] `realtime/sources/base.py` + `vci_poll.py` (polling 30–60 giây) + `disclosure.py`, SSI news (polling 1–2 phút).
+- [ ] `price_collector`, `news_collector`, `news_worker` (dùng lại code GĐ 3); tin ghi vào `news_inbox` trước khi xử lý để không mất khi tiến trình chết.
+- [ ] `realtime/health.py`: heartbeat, đo độ trễ, báo admin.
+- [ ] `/gia` đọc `realtime/state` trong phiên; áp dụng `PRICE_DELAY_MINUTES` cho người dùng `public` (AR §10.3).
+- [ ] `bot/notifier.py` + `/theodoi`, `/botheodoi`: cảnh báo **tin ✅ mới** và biến động giá đơn giản (so với tham chiếu).
+- [ ] Chống spam (AR §7.4).
+
+**Tiêu chí hoàn thành**
+- Độ trễ tin ✅: từ lúc công bố đến lúc người dùng nhận cảnh báo **< 3 phút** cho ≥ 90% tin (PDF có lớp chữ).
+- Chạy 10 phiên liên tục; tự phục hồi sau khi rút mạng giả lập; không cảnh báo trùng.
+- Bot hiển thị “dữ liệu trễ” khi nguồn chậm.
+
+**Rủi ro:** polling Vietcap bị chặn hoặc hỏng → GĐ 10 chuyển sang nguồn chính thức; trong lúc chờ, giảm tần suất polling.
+
+---
+
+## Giai đoạn 7 — Hạ tầng đánh giá & nghiên cứu yếu tố (3–4 tuần)
+
+**Tuần 1 — Hạ tầng đánh giá (trước khi có model nào)**
+- [ ] `ml/common/validation.py`: walk-forward, purging/embargo, khoá holdout 6 tháng.
+- [ ] `ml/common/metrics.py`: log loss, AUC, Brier, IC, chênh lệch nhóm, độ phủ khoảng, **danh mục mô phỏng sau phí + T+2**.
+- [ ] **Test chống rò rỉ:** feature ngẫu nhiên → AUC ≈ 0,5; cố ý cài feature tương lai → test phải bắt được.
+- [ ] Nhật ký nghiên cứu: mọi lần chạy ghi vào `reports/`.
+
+**Tuần 2–4 — Nghiên cứu yếu tố (AR §9.2)**
+- [ ] `ml/research/`: công cụ phân nhóm theo yếu tố, báo cáo theo năm.
+- [ ] Kiểm chứng ≥ 10 yếu tố (momentum, đảo chiều, chất lượng, định giá, biến động thấp, thanh khoản, khối ngoại…). Mỗi yếu tố viết giả thuyết **trước** khi chạy.
+- [ ] `features/factors.py` cho các yếu tố đạt.
+- [ ] `ml/ranking.py` bản 0: trung bình chuẩn hoá các yếu tố đạt → `/xephang` (gắn nhãn “thử nghiệm” cho tới khi qua cổng).
+
+**Tiêu chí hoàn thành**
+- Hạ tầng đánh giá có test và bắt được rò rỉ cố ý.
+- Báo cáo yếu tố cho ≥ 10 yếu tố, kể cả yếu tố **không** đạt.
+- Danh mục mô phỏng “top 10 theo xếp hạng bản 0, cân lại mỗi tuần, sau phí” có kết quả theo từng năm.
+
+**Rủi ro:** không yếu tố nào đạt trên dữ liệu Việt Nam → kiểm tra lại dữ liệu (điều chỉnh giá, survivorship), rồi mới kết luận. Kết quả “không có gì” cũng là kết quả hợp lệ và quan trọng.
+
+---
+
+## Giai đoạn 8 — Tác động tin tức (3–4 tuần)
+
+**Đầu việc**
+- [ ] `ml/event/event_study.py` (AR §9.7) + test trên dữ liệu giả có tác động biết trước.
+- [ ] `pipelines/news_classify.py` v1 (luật) → gán nhãn tay ~300 tin → v2 (LLM) nếu tốt hơn.
+- [ ] `ml/event/stats.py` → `event_stats.parquet`.
+- [ ] `/tacdong`; dòng “Tin gần đây” trong `/tongquan` kèm tác động; cảnh báo tin ✅ kèm tác động lịch sử của loại tin.
+- [ ] Yếu tố “bất ngờ KQKD” đưa vào nghiên cứu yếu tố (GĐ 7).
+
+**Tiêu chí hoàn thành**
+- Event study sai số < 0,1% trên dữ liệu giả.
+- Phân loại ≥ 90% đúng trên 300 tin.
+- ≥ 8 loại sự kiện có n ≥ 30.
+- **Kiểm tra hợp lý:** KQKD tăng trưởng mạnh → CAR trung bình dương; phát hành pha loãng lớn → âm. Ngược lại → lỗi dữ liệu.
+
+---
+
+## Giai đoạn 9 — Dự báo đa khung (5–7 tuần) → **Mốc M4**
+
+Làm **lần lượt từng khung**; mỗi khung phải qua cổng go/no-go (AR §9.1) trước khi hiển thị.
+
+**Bước 1 — Khung 1 tháng (2 tuần)**
+- [ ] `ml/forecast/`: dataset, LightGBM LambdaRank + quantile, features từ yếu tố đã kiểm chứng.
+- [ ] So với baseline “momentum 12-1” và xếp hạng bản 0.
+- [ ] Qua cổng → `ml/ranking.py` chuyển sang dùng model; `/xephang` bỏ nhãn “thử nghiệm”.
+
+**Bước 2 — Khung 1 tuần (2 tuần)**
+- [ ] LightGBM 3 lớp + quantile; thêm feature trạng thái thị trường, tin tức (GĐ 8).
+- [ ] Hiệu chỉnh xác suất (isotonic) + hiệu chỉnh khoảng (conformal); ngưỡng từ chối.
+
+**Bước 3 — Khung 1 phiên (1–2 tuần)**
+- [ ] Cùng hạ tầng; feature đặc thù ngắn hạn (trần/sàn, T+2, đáo hạn phái sinh).
+- [ ] **Chấp nhận khả năng không qua cổng** — khi đó `/tongquan` hiển thị “không có tín hiệu rõ” cho khung này.
+
+**Bước 4 — Đưa lên bot (1 tuần)**
+- [ ] Task `predict_all_horizons` 17:00 → `predictions/`; `evaluate_predictions` 15:45.
+- [ ] `/dubao` (alias `/ngaymai`), mục dự báo trong `/tongquan`, SHAP → câu chữ.
+- [ ] **`/hieuqua` công khai** (AR §9.9) + cầu dao tự ngắt.
+- [ ] Chạy “thử trên giấy” **20 phiên** trước khi mở cho người dùng.
+
+**Tiêu chí hoàn thành**
+- Mỗi khung được hiển thị đều có báo cáo go/no-go trong `reports/models/`.
+- Thử trên giấy 20 phiên: chỉ số thực tế > ngẫu nhiên và không thấp hơn backtest quá một nửa.
+- Khoảng 80% chứa 75–85% kết quả thực tế.
+
+**Mục tiêu hợp lý:** 1 tháng IC 0,03–0,08; 1 tuần AUC 0,54–0,58; 1 phiên AUC 0,52–0,56. **Cao hơn nhiều = nghi rò rỉ.**
+
+---
+
+## Giai đoạn 10 — Thời gian thực B: streaming (2–3 tuần)
+
+**Đầu việc**
+- [ ] Đăng ký và đọc điều khoản API chính thức (SSI FastConnect Data hoặc DNSE).
+- [ ] `realtime/sources/ssi_fc.py` (hoặc `dnse.py`): streaming, reconnect, lấp khoảng trống bằng snapshot.
+- [ ] Chuyển nguồn dự phòng tự động sang polling khi nguồn chính lỗi > 5 phút.
+- [ ] `bar_aggregator` → `bars_1m` (SQLite, giữ 10 phiên); `archive_intraday` 15:30 dồn sang Parquet.
+- [ ] Cảnh báo đầy đủ (AR §7.4): biến động theo độ biến động riêng của mã, trần/sàn, **khối lượng bất thường cùng khung giờ**, thị trường.
+- [ ] Event study trong phiên (phản ứng 30/60 phút sau tin).
+- [ ] Đối soát cuối ngày realtime ↔ EOD.
+
+**Tiêu chí hoàn thành**
+- Độ trễ giá trung vị < 5 giây (nguồn → bộ nhớ).
+- Đối soát cuối ngày lệch giá đóng cửa = 0 cho ≥ 99% mã.
+- Tỉ lệ cảnh báo khối lượng “có ý nghĩa” (kiểm tay 50 cảnh báo) ≥ 70%.
+
+---
+
+## Giai đoạn 11 — Vận hành & nâng cao (liên tục)
+
+- [ ] **Pháp lý:** hỏi luật sư trước khi mở công khai hoặc thu phí; thoả thuận dữ liệu giá nếu muốn bỏ trễ 15 phút (AR §10).
+- [ ] Chạy 24/7: máy cá nhân, hoặc (tuỳ chọn trả phí) VPS nhỏ; vẫn một tiến trình, long polling, sao lưu hằng đêm. Chỉ chuyển sang Redis/PostgreSQL khi gặp dấu hiệu ở AR §2.4.
+- [ ] Giám sát: dashboard độ trễ, lỗi, số người dùng, chất lượng dự báo.
+- [ ] `/tuongtu` (AR §9.8).
+- [ ] Hỏi đáp tự do bằng LLM, chỉ dựa trên dữ liệu trong hệ thống, kèm nguồn, qua `wording.py`.
+- [ ] Nâng cấp thuật toán theo AR §9.10 — mỗi nâng cấp phải qua cổng đánh giá.
+
+---
+
+## Rủi ro chung
+
+| Rủi ro | Ảnh hưởng | Cách giảm |
+|---|---|---|
+| Rò rỉ dữ liệu tương lai | Backtest đẹp, thực tế sai | Hạ tầng đánh giá trước model, test rò rỉ, holdout khoá, `received_at`, ghi mọi dự báo |
+| Không yếu tố/model nào qua cổng | Không có dự báo để hiển thị | Sản phẩm vẫn có giá trị nhờ tổng quan + rủi ro + cảnh báo (M2, M3) |
+| Nguồn dữ liệu đổi API / chặn | Pipeline, realtime dừng | Adapter chung, nhiều nguồn dự phòng, cảnh báo admin |
+| Phân phối dữ liệu giá không phép | Pháp lý | Giá trễ 15 phút cho công chúng; thoả thuận nếu cần realtime |
+| Bị hiểu là tư vấn đầu tư | Pháp lý, uy tín | `wording.py`, từ cấm, miễn trừ, không cá nhân hoá, hỏi luật sư |
+| OCR sai số liệu | Phân loại sự kiện sai | Đối chiếu BCTC, `extract_quality`, hạ tier |
+| Thị trường đổi trạng thái | Model suy giảm | Feature trạng thái thị trường, retrain hằng tuần, cầu dao tự ngắt |
+| Spam cảnh báo | Người dùng tắt bot | Chống spam, ngưỡng theo độ biến động riêng, giới hạn/ngày |
+| Bí mật bị lộ lần nữa | Mất dữ liệu | `.env`, pre-commit hook, không mở cổng nào ra internet |
+| Ổ đĩa hỏng / mất máy | Mất dữ liệu người dùng, dự báo, model | Sao lưu hằng đêm sang ổ khác/MinIO; `raw/` tải lại được |
+| Một tiến trình: job nặng làm bot chậm | Trải nghiệm kém | Task nặng chạy trong tiến trình con; đo thời gian phản hồi bot |
+
+---
+
+## Định nghĩa “xong” cho mọi đầu việc
+
+1. Code nằm đúng module theo ARCHITECTURE, không import từ `legacy/`.
+2. Có test; `pytest` xanh.
+3. Không có `print`, không có đường dẫn hoặc cấu hình viết cứng.
+4. Pipeline và bộ xử lý realtime chạy lại được (idempotent).
+5. Tin nhắn bot qua kiểm tra `wording.py`.
+6. Riêng model: có báo cáo walk-forward + go/no-go trong `reports/`.

@@ -1,0 +1,50 @@
+"""/start và /help — giới thiệu cho người mới."""
+
+from __future__ import annotations
+
+from telegram import Update
+from telegram.constants import ParseMode
+from telegram.ext import ContextTypes
+
+from bot import wording
+
+START_TEXT = f"""👋 <b>Chào bạn!</b> Mình là bot tra cứu cổ phiếu Việt Nam (HOSE, HNX, UPCOM).
+
+Mình giúp bạn xem nhanh tình hình một mã bằng ngôn ngữ dễ hiểu — dành cho cả người mới bắt đầu.
+
+<b>Thử ngay:</b>
+• /gia FPT — giá phiên gần nhất và biểu đồ 3 tháng
+
+<b>Sắp có:</b> tổng quan một mã, tin tức, báo cáo tài chính, chỉ báo kỹ thuật, \
+cảnh báo biến động, dự báo xác suất nhiều khung thời gian.
+
+Gõ /help để xem hướng dẫn.
+
+{wording.DISCLAIMER}"""
+
+HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
+
+<b>/gia &lt;mã&gt;</b> — giá phiên gần nhất, ví dụ <code>/gia FPT</code>
+  • Giá đóng cửa, thay đổi so với phiên trước
+  • Khối lượng so với trung bình 20 phiên
+  • Vùng giá cao/thấp nhất 52 tuần
+  • Biểu đồ nến 3 tháng, đường trung bình 20 phiên
+
+<b>Giải thích nhanh</b>
+• <b>Giá đã điều chỉnh</b>: khi công ty chia cổ tức hoặc tách cổ phiếu, giá quá khứ \
+được tính lại để so sánh công bằng với giá hiện tại.
+• <b>Khối lượng</b>: số cổ phiếu được mua bán trong phiên. Cao hơn bình thường nghĩa là \
+nhiều người quan tâm hơn.
+• <b>Nến xanh/đỏ</b>: phiên đóng cửa cao hơn/thấp hơn giá mở cửa.
+
+Hiện có dữ liệu cho nhóm VN30; các mã khác sẽ được bổ sung dần.
+
+{wording.DISCLAIMER}"""
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.effective_message.reply_text(START_TEXT, parse_mode=ParseMode.HTML)
+
+
+async def help_(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.effective_message.reply_text(HELP_TEXT, parse_mode=ParseMode.HTML)
