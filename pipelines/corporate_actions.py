@@ -3,6 +3,7 @@
     python -m pipelines.corporate_actions --group VN30          # tải sự kiện + dựng lại giá gốc
     python -m pipelines.corporate_actions --group HOSE HNX UPCOM
     python -m pipelines.corporate_actions --ticker FPT --rebuild-only   # chỉ dựng lại giá gốc
+    python -m pipelines.corporate_actions --group HOSE HNX UPCOM --resume  # chạy tiếp lượt bị dừng
 
 Nguồn: Vietcap IQ (`events`), lịch sử từ ~2007. Mỗi mã:
 1. Tải mọi sự kiện cổ tức tiền (DIV) và phát hành cổ phiếu (ISS).
@@ -24,6 +25,7 @@ import json
 import logging
 import re
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -234,6 +236,18 @@ def _same(a: pd.DataFrame, b: pd.DataFrame) -> bool:
     return len(a) == len(b) and h(a.reset_index(drop=True)) == h(b.reset_index(drop=True))
 
 
+def pending(tickers: Iterable[str], storage: Storage | None = None) -> list[str]:
+    """Các mã chưa có processed/corporate_actions — để chạy tiếp một lượt bị dừng (Ctrl+C, tắt máy).
+
+    Mỗi mã được ghi ngay khi tải xong, nên mã đã có file là đã xong.
+    """
+    storage = storage or get_storage()
+    tickers = list(dict.fromkeys(tickers))
+    with ThreadPoolExecutor(8) as pool:
+        have = list(pool.map(lambda t: storage.exists(paths.corporate_actions(t)), tickers))
+    return [t for t, h in zip(tickers, have, strict=True) if not h]
+
+
 def main(argv: list[str] | None = None) -> None:
     from core.log import setup_logging
     from pipelines import unadjusted
@@ -244,6 +258,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--group", nargs="*", help="Nhóm mã: VN30, VN100, HOSE, HNX, UPCOM")
     ap.add_argument("--ticker", nargs="*", help="Danh sách mã")
     ap.add_argument("--rebuild-only", action="store_true", help="Không tải sự kiện, chỉ dựng lại giá gốc")
+    ap.add_argument(
+        "--resume", action="store_true", help="Chỉ tải mã chưa có dữ liệu sự kiện (chạy tiếp lượt bị dừng giữa chừng)"
+    )
     args = ap.parse_args(argv)
 
     setup_logging(to_file=False)
@@ -251,10 +268,13 @@ def main(argv: list[str] | None = None) -> None:
         tickers = resolve_tickers(args.group, args.ticker, vci)
         exchanges = unadjusted.exchange_map(vci)
     if not args.rebuild_only:
+        fetch_list = pending(tickers) if args.resume else tickers
+        if args.resume:
+            log.info("Chạy tiếp: bỏ qua %d mã đã có dữ liệu", len(tickers) - len(fetch_list))
         # Đo trên VN30: ~6,5 giây/mã (2–4 request, cách nhau MIN_INTERVAL)
-        log.info("Tải sự kiện quyền %d mã (~%d phút)", len(tickers), max(1, round(len(tickers) * 6.5 / 60)))
+        log.info("Tải sự kiện quyền %d mã (~%d phút)", len(fetch_list), max(1, round(len(fetch_list) * 6.5 / 60)))
         with VciIqClient(min_interval=MIN_INTERVAL) as client:
-            rep = update(tickers, client=client)
+            rep = update(fetch_list, client=client)
         log.info("Sự kiện quyền: %s", rep.summary())
         if rep.no_rights_price:
             log.info("Thiếu giá quyền mua: %s", rep.no_rights_price)

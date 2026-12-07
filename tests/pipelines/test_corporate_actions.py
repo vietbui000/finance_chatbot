@@ -130,3 +130,10 @@ def test_iq_client_events_paginates():
 )
 def test_exchange_in_title(title, exchange):
     assert CA.exchange_in(title) == exchange
+
+
+def test_pending_skips_tickers_already_fetched(tmp_path):
+    st = LocalStorage(tmp_path)
+    CA.update(["AAA"], client=FakeIq({"AAA": EVENTS}), storage=st)
+    CA.update(["BBB"], client=FakeIq({}), storage=st)  # mã không có sự kiện nào vẫn tính là đã xong
+    assert CA.pending(["AAA", "BBB", "CCC", "AAA"], st) == ["CCC"]
