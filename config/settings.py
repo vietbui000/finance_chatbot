@@ -1,24 +1,31 @@
 import os
 from dotenv import load_dotenv
 
-# Load các biến môi trường từ file .env
+# Tự động tìm và load các biến môi trường từ file .env
 load_dotenv()
 
 class AppSettings:
-    # Số ngày lịch sử mặc định cần lấy nếu không truyền start_date
-    historical_days: int = 365 
+    environment: str = os.getenv("ENVIRONMENT", "development")
+    historical_days: int = int(os.getenv("HISTORICAL_DAYS", 365))
+    vnstock_api_key: str = os.getenv("VNSTOCK_API_KEY", "")
 
 class MinioSettings:
-    # Lấy từ file .env, nếu không có thì dùng giá trị mặc định
-    endpoint: str = os.getenv("S3_ENDPOINT_URL", "http://localhost:9000")
-    access_key: str = os.getenv("AWS_ACCESS_KEY_ID", "minioadmin")
-    secret_key: str = os.getenv("AWS_SECRET_ACCESS_KEY", "minioadmin")
+    # 1. Thông tin kết nối hạ tầng (Đã map chuẩn xác theo .env của bạn)
+    endpoint: str = os.getenv("MINIO_ENDPOINT", "localhost:9000")
+    access_key: str = os.getenv("MINIO_ACCESS_KEY", "")
+    secret_key: str = os.getenv("MINIO_SECRET_KEY", "")
     
-    # 🌟 Giữ nguyên bucket chứa dữ liệu thô
-    bucket_raw: str = os.getenv("S3_BUCKET_RAW", "vnstock-data")
+    # Ép kiểu về Boolean: True nếu .env ghi True, ngược lại là False
+    secure: bool = os.getenv("MINIO_SECURE", "True").lower() == "true"
     
-    # 🌟 THÊM DÒNG NÀY: Để map với biến S3_BUCKET_PROCESSED trong .env
-    bucket_processed: str = os.getenv("S3_BUCKET_PROCESSED", "vnstock-features")
+    # 2. Tên các Bucket quản lý vùng dữ liệu
+    bucket_raw: str = os.getenv("MINIO_BUCKET_RAW", "project3")
+    bucket_processed: str = os.getenv("MINIO_BUCKET_PROCESSED", "project3")
+
+    # 3. Phân khu đường dẫn (Prefixes) - Bổ sung để phục vụ cho Layer 2 & 3
+    price_prefix: str = os.getenv("MINIO_PRICE_HISTORICAL_PREFIX", "raw/prices")
+    financial_prefix: str = os.getenv("MINIO_FINANCIAL_PREFIX", "raw/financials")
+    news_prefix: str = os.getenv("MINIO_NEWS_HISTORICAL_PREFIX", "raw/ssi")
 
 class Settings:
     app = AppSettings()
