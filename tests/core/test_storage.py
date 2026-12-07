@@ -58,3 +58,71 @@ def test_get_storage_defaults_to_local_data_dir(tmp_path):
     st = get_storage.__wrapped__()
     assert isinstance(st, LocalStorage)
     assert st.root == (tmp_path / "data").resolve()
+
+
+class _Obj:
+    def __init__(self, name: str) -> None:
+        self.object_name = name
+
+
+class _Resp:
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    def read(self) -> bytes:
+        return self._data
+
+    def close(self) -> None: ...
+
+    def release_conn(self) -> None: ...
+
+
+class FakeMinio:
+    """Đủ dùng cho MinioStorage: lưu object trong dict {(bucket, name): bytes}."""
+
+    def __init__(self) -> None:
+        self.objects: dict[tuple[str, str], bytes] = {}
+
+    def put_object(self, bucket, name, data, length):
+        self.objects[(bucket, name)] = data.read()
+
+    def get_object(self, bucket, name):
+        return _Resp(self.objects[(bucket, name)])
+
+    def stat_object(self, bucket, name):
+        from minio.error import S3Error
+
+        if (bucket, name) not in self.objects:
+            raise S3Error(None, "NoSuchKey", "missing", name, "req", "host")
+
+    def list_objects(self, bucket, prefix="", recursive=True):
+        return [_Obj(n) for b, n in sorted(self.objects) if b == bucket and n.startswith(prefix)]
+
+    def remove_object(self, bucket, name):
+        self.objects.pop((bucket, name), None)
+
+
+def test_minio_prefix_isolates_shared_bucket():
+    from core.storage import MinioStorage
+
+    client = FakeMinio()
+    client.objects[("project3", "processed/prices/master_prices.parquet")] = b"old"  # dữ liệu cũ của nhóm
+    st = MinioStorage(client, "project3", "/finance_bot/")
+
+    st.write_bytes("processed/prices/FPT.parquet", b"new")
+    assert ("project3", "finance_bot/processed/prices/FPT.parquet") in client.objects
+    assert st.read_bytes("processed/prices/FPT.parquet") == b"new"
+    assert st.exists("processed/prices/FPT.parquet")
+    assert not st.exists("processed/prices/master_prices.parquet")
+    assert list(st.list("processed/prices/")) == ["processed/prices/FPT.parquet"]  # không thấy dữ liệu cũ
+    st.delete("processed/prices/FPT.parquet")
+    assert client.objects == {("project3", "processed/prices/master_prices.parquet"): b"old"}
+
+
+def test_minio_prefix_rejects_traversal():
+    import pytest
+
+    from core.storage import MinioStorage
+
+    with pytest.raises(ValueError):
+        MinioStorage(FakeMinio(), "project3", "../other")

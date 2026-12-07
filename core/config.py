@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     minio_secret_key: SecretStr | None = None
     minio_secure: bool = True
     minio_bucket: str | None = None
+    minio_prefix: str = ""  # thư mục con trong bucket, khi dùng chung bucket với dữ liệu khác
 
     # Nguồn dữ liệu
     price_source: Literal["vci_poll", "ssi_fc", "dnse"] = "vci_poll"

@@ -52,6 +52,10 @@ class Storage(ABC):
     @abstractmethod
     def delete(self, key: str) -> None: ...
 
+    def sizes(self, prefix: str = "") -> dict[str, int]:
+        """{key: số byte} — để so sánh hai kho mà không phải tải nội dung."""
+        return {k: len(self.read_bytes(k)) for k in self.list(prefix)}
+
     # ----- tiện ích -----
     def read_parquet(self, key: str, **kwargs: Any) -> pd.DataFrame:
         return pd.read_parquet(io.BytesIO(self.read_bytes(key)), **kwargs)
@@ -109,14 +113,28 @@ class LocalStorage(Storage):
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
 
+    def sizes(self, prefix: str = "") -> dict[str, int]:
+        return {k: self._path(k).stat().st_size for k in self.list(prefix)}
+
 
 class MinioStorage(Storage):
-    def __init__(self, client: Minio, bucket: str) -> None:
+    """Lưu trong `bucket`, dưới thư mục con `prefix` (nếu có) — để dùng chung bucket với dữ liệu khác.
+
+    Key bên ngoài luôn là key tương đối (vd. processed/prices/FPT.parquet); prefix được
+    thêm vào khi gọi MinIO và bỏ đi khi liệt kê, nên phần còn lại của code không cần biết.
+    """
+
+    def __init__(self, client: Minio, bucket: str, prefix: str = "") -> None:
         self.client = client
         self.bucket = bucket
+        prefix = prefix.strip("/")
+        self.prefix = f"{_check_key(prefix)}/" if prefix else ""
+
+    def _obj(self, key: str) -> str:
+        return self.prefix + _check_key(key)
 
     def read_bytes(self, key: str) -> bytes:
-        resp = self.client.get_object(self.bucket, _check_key(key))
+        resp = self.client.get_object(self.bucket, self._obj(key))
         try:
             return resp.read()
         finally:
@@ -124,13 +142,13 @@ class MinioStorage(Storage):
             resp.release_conn()
 
     def write_bytes(self, key: str, data: bytes) -> None:
-        self.client.put_object(self.bucket, _check_key(key), io.BytesIO(data), length=len(data))
+        self.client.put_object(self.bucket, self._obj(key), io.BytesIO(data), length=len(data))
 
     def exists(self, key: str) -> bool:
         from minio.error import S3Error
 
         try:
-            self.client.stat_object(self.bucket, _check_key(key))
+            self.client.stat_object(self.bucket, self._obj(key))
             return True
         except S3Error as e:
             if e.code in {"NoSuchKey", "NoSuchObject"}:
@@ -138,11 +156,15 @@ class MinioStorage(Storage):
             raise
 
     def list(self, prefix: str = "") -> Iterator[str]:
-        for obj in self.client.list_objects(self.bucket, prefix=prefix, recursive=True):
-            yield obj.object_name
+        for obj in self.client.list_objects(self.bucket, prefix=self.prefix + prefix, recursive=True):
+            yield obj.object_name[len(self.prefix) :]
 
     def delete(self, key: str) -> None:
-        self.client.remove_object(self.bucket, _check_key(key))
+        self.client.remove_object(self.bucket, self._obj(key))
+
+    def sizes(self, prefix: str = "") -> dict[str, int]:
+        objs = self.client.list_objects(self.bucket, prefix=self.prefix + prefix, recursive=True)
+        return {o.object_name[len(self.prefix) :]: o.size for o in objs}
 
 
 def minio_client(settings: Settings | None = None) -> Minio:
@@ -164,5 +186,5 @@ def minio_client(settings: Settings | None = None) -> Minio:
 def get_storage() -> Storage:
     s = get_settings()
     if s.storage_backend == "minio":
-        return MinioStorage(minio_client(s), s.minio_bucket)
+        return MinioStorage(minio_client(s), s.minio_bucket, s.minio_prefix)
     return LocalStorage(s.data_dir)
