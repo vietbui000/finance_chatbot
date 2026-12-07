@@ -91,7 +91,7 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 - [ ] `pipelines/foreign_flow.py` — nếu nguồn có dữ liệu khối ngoại.
 - [ ] `pipelines/news.py`: SSI + công bố thông tin, dedup, giờ công bố chuẩn múi giờ; phân loại sơ bộ theo từ khoá tiêu đề (`config/news_types.yaml`) để quyết định có tải PDF hay không. — ✅ phần SSI (nhập tin cũ, tải tin mới); còn: công bố thông tin của sở, phân loại từ khoá.
   - ✅ 07/12/2026: SSI xong — 540.661 tin, 1.664 mã, 02/2019 → nay (500k nhập từ dữ liệu cũ + 40k tải mới), 58% có link PDF. **Lỗ hổng 2021 nằm ở chính SSI** (~5–25 tin/mã/nửa năm) → cần nguồn công bố thông tin HOSE/HNX (GĐ 3). Còn thiếu: phân loại theo từ khoá tiêu đề.
-- [x] `pipelines/financials.py`: BCTC năm + quý, **kèm ngày công bố** — ✅ VN30: 4 báo cáo + chỉ số tài chính, nguồn Vietcap IQ, lưu trên MinIO. Nguồn **chỉ có từ 2018** (không đạt mốc ~2015; cần nguồn khác nếu muốn xa hơn).
+- [x] `pipelines/financials.py`: BCTC năm + quý, **kèm ngày công bố** — ✅ toàn thị trường (1.512/1.516 mã có giá; BMK, HAV, PLO, SD8 nguồn không có): 4 báo cáo + chỉ số tài chính, nguồn Vietcap IQ, lưu trên MinIO. ~280 mã UPCOM chỉ có BCTC năm. Nguồn **chỉ có từ 2018** (không đạt mốc ~2015; cần nguồn khác nếu muốn xa hơn).
 - [ ] Danh sách mã gồm cả **mã đã huỷ niêm yết**.
 - [ ] `scripts/data_quality_report.py`: ngày thiếu, giá âm/0, nhảy giá > biên độ, trùng lặp.
 
@@ -108,13 +108,13 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 
 **Đầu việc**
 - [x] `bot/main.py` (long polling), `/start`, `/help` viết cho người mới.
-- [ ] `/gia` (giá cuối ngày + biểu đồ nến — ✅ xong, toàn thị trường), `/tin` (✅), `/bctc` (✅ VN30, giải thích từng chỉ số), `/kythuat` (diễn giải bằng lời).
-- [ ] `bot/glossary.py` + `/giaithich` + nút “Giải thích thuật ngữ”.
+- [x] `/gia` (giá cuối ngày + biểu đồ nến, toàn thị trường), `/tin`, `/bctc` (toàn thị trường, tự chuyển sang BCTC năm khi mã không có BCTC quý), `/kythuat` (MA20/50/200, RSI, MACD, Bollinger, ATR quy ra tiền, thanh khoản — diễn giải bằng luật cố định; `features/technical.py` khớp pandas-ta).
+- [x] `bot/glossary.py` + `/giaithich` + nút “Giải thích thuật ngữ” — 57 thuật ngữ, tra không dấu, gợi ý khi gõ sai; nút dưới `/bctc`, `/kythuat`.
 - [x] `bot/wording.py`: dòng miễn trừ chuẩn, danh sách từ cấm (AR §10.1) + test.
 - [x] Gợi ý mã khi gõ sai; cache 10 phút; giới hạn tần suất.
 
 **Tiêu chí hoàn thành**
-- Mọi lệnh trả lời < 3 giây (có cache < 1 giây).
+- Mọi lệnh trả lời < 3 giây (có cache < 1 giây). — ✅ < 3 giây trên MinIO (`/bctc` ~1,2 s); ⬜ chưa có cache Parquet trong RAM (AR §8.5) nên chưa đạt < 1 giây.
 - ≥ 40 thuật ngữ trong glossary.
 - Bot không gọi API bên ngoài; có test định dạng tin nhắn và test từ cấm.
 

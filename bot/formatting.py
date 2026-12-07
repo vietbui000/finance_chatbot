@@ -53,7 +53,9 @@ def money(x: float) -> str:
         return f"{number(x / 1e12, 2)} nghìn tỷ đồng"
     if x >= 1e9:
         return f"{number(x / 1e9, 1 if x < 1e11 else 0)} tỷ đồng"
-    return f"{number(x / 1e6)} triệu đồng"
+    if x >= 1e6:
+        return f"{number(x / 1e6)} triệu đồng"
+    return f"{number(x / 1e3)} nghìn đồng"
 
 
 def day(d: date) -> str:
