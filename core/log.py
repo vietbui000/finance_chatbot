@@ -14,17 +14,30 @@ _FMT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
 
 # Che giá trị nhạy cảm nếu lỡ lọt vào log (token Telegram, khoá dạng key=value)
 _REDACT = [
-    (re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b"), "<telegram-token>"),
+    # Không dùng \b ở đầu: trong URL token đứng liền sau chữ "bot" (…/bot123456:AA…/getMe)
+    (re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_-]{30,}"), "<telegram-token>"),
     (re.compile(r"(?i)\b(secret|password|passwd|token|access_key|secret_key)(\s*[=:]\s*)\S+"), r"\1\2***"),
 ]
 
 
+def redact(text: str) -> str:
+    for pat, repl in _REDACT:
+        text = pat.sub(repl, text)
+    return text
+
+
 class RedactFilter(logging.Filter):
+    """Che bí mật trong nội dung log *và* traceback (lỗi mạng hay kèm URL chứa token)."""
+
+    _fmt = logging.Formatter()
+
     def filter(self, record: logging.LogRecord) -> bool:
-        msg = record.getMessage()
-        for pat, repl in _REDACT:
-            msg = pat.sub(repl, msg)
-        record.msg, record.args = msg, None
+        record.msg, record.args = redact(record.getMessage()), None
+        if record.exc_info:
+            record.exc_text = redact(self._fmt.formatException(record.exc_info))
+            record.exc_info = None  # formatter sẽ dùng exc_text đã che
+        if record.stack_info:
+            record.stack_info = redact(record.stack_info)
         return True
 
 

@@ -40,6 +40,8 @@ Desktop.ini
 # Environment variables / secrets
 .env
 .venvrc
+.env.*
+!.env.example
 env.local
 secrets.yml
 
@@ -91,3 +93,15 @@ credentials.json
 
 # Báo cáo kiểm kê dữ liệu cũ (chứa tên bucket/đường dẫn nội bộ)
 reports/inventory_*
+
+# Khoá, chứng chỉ, bí mật
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.json
+secrets.y*ml
+service-account*.json
+
+# Thư mục của vnstock/vnai (đã gỡ, phòng khi bị tạo lại)
+.vnstock/

@@ -10,12 +10,23 @@ from __future__ import annotations
 import logging
 
 from telegram import BotCommand, Update
-from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import (
+    Application,
+    ApplicationHandlerStop,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    TypeHandler,
+    filters,
+)
 
 from bot.handlers import gia, start
+from bot.ratelimit import RateLimiter
 from core.config import get_settings
 
 log = logging.getLogger(__name__)
+
+limiter = RateLimiter(limit=10, window=60)
 
 COMMANDS = [
     BotCommand("gia", "Giá phiên gần nhất + biểu đồ, ví dụ /gia FPT"),
@@ -28,6 +39,20 @@ async def _post_init(app: Application) -> None:
     await app.bot.set_my_commands(COMMANDS)
     me = await app.bot.get_me()
     log.info("Bot @%s đã sẵn sàng", me.username)
+
+
+async def _throttle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Chạy trước mọi handler (group -1): chặn người gửi quá ~10 lệnh/phút. Admin không bị giới hạn."""
+    user = update.effective_user
+    if user is None or user.id in get_settings().telegram_admin_ids:
+        return
+    if limiter.allow(user.id):
+        return
+    if limiter.should_warn(user.id) and update.effective_message:
+        wait = int(limiter.retry_after(user.id)) + 1
+        await update.effective_message.reply_text(f"⏳ Bạn gửi hơi nhanh, thử lại sau khoảng {wait} giây nhé.")
+    log.info("Chặn tạm user=%s do gửi quá nhanh", user.id)
+    raise ApplicationHandlerStop
 
 
 async def _unknown(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -44,6 +69,7 @@ async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 def build_app(token: str) -> Application:
     app = Application.builder().token(token).post_init(_post_init).build()
+    app.add_handler(TypeHandler(Update, _throttle), group=-1)
     app.add_handler(CommandHandler("start", start.start))
     app.add_handler(CommandHandler("help", start.help_))
     app.add_handler(CommandHandler("gia", gia.gia))
