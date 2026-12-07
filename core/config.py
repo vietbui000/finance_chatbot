@@ -41,6 +41,14 @@ class Settings(BaseSettings):
     minio_bucket: str | None = None
     minio_prefix: str = ""  # thư mục con trong bucket, khi dùng chung bucket với dữ liệu khác
 
+    # PostgreSQL — có PG_HOST thì dùng Postgres, không thì SQLite data/app.db
+    pg_host: str | None = None
+    pg_port: int = 5432
+    pg_user: str | None = None
+    pg_password: SecretStr | None = None
+    pg_database: str = "finance_bot"
+    pg_sslmode: Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"] = "prefer"
+
     # Nguồn dữ liệu
     price_source: Literal["vci_poll", "ssi_fc", "dnse"] = "vci_poll"
     price_delay_minutes: int = Field(default=15, ge=0)
@@ -73,7 +81,13 @@ class Settings(BaseSettings):
             raise ValueError(
                 "STORAGE_BACKEND=minio cần MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY, MINIO_BUCKET"
             )
+        if self.pg_host and not (self.pg_user and self.pg_password):
+            raise ValueError("PG_HOST đã đặt thì cần cả PG_USER và PG_PASSWORD")
         return self
+
+    @property
+    def use_postgres(self) -> bool:
+        return bool(self.pg_host)
 
     @property
     def db_path(self) -> Path:
