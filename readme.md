@@ -36,7 +36,7 @@ Các khung dự báo **chỉ hiển thị khi model qua cổng đánh giá** ([A
 
 - **Python 3.13**
 - **Telegram:** `python-telegram-bot` (v22, async)
-- **Dữ liệu:** `vnstock` (một phiên bản duy nhất), API tin tức SSI, công bố thông tin HOSE/HNX/UBCKNN; giai đoạn sau: API dữ liệu chính thức của công ty chứng khoán (SSI FastConnect / DNSE)
+- **Dữ liệu:** API công khai của Vietcap gọi trực tiếp bằng `httpx` (không dùng `vnstock` — đã bị PyPI cách ly), API tin tức SSI, công bố thông tin HOSE/HNX/UBCKNN; giai đoạn sau: API dữ liệu chính thức của công ty chứng khoán (SSI FastConnect / DNSE)
 - **Lưu trữ gọn, không cần server:** file Parquet trong `data/` (đọc bằng pandas / DuckDB) · SQLite `data/app.db` (người dùng, theo dõi, cảnh báo, nến 1 phút) · bộ nhớ tiến trình (giá trong phiên). MinIO chỉ là tuỳ chọn để sao lưu
 - **Một tiến trình** asyncio chạy bot + lịch cuối ngày + thu thập trong phiên; việc nặng chạy trong tiến trình con
 - **Chi phí: 0 đồng** khi chạy trên máy cá nhân. Phần tuỳ chọn trả phí: VPS chạy 24/7, LLM cho hỏi đáp tự do ([ARCHITECTURE.md §12](ARCHITECTURE.md))
@@ -61,7 +61,8 @@ finance_chatbot/
 ├── jobs/            # Lịch chạy cuối ngày
 ├── notebooks/       # Notebook nghiên cứu (không import từ code chính)
 ├── reports/         # Báo cáo nghiên cứu & đánh giá model
-├── scripts/         # Script chạy một lần: kiểm kê, chuyển dữ liệu cũ
+├── sources/         # Client gọi API bên ngoài (Vietcap...)
+├── scripts/         # Script chạy một lần
 ├── tests/
 ├── data/            # Dữ liệu Parquet + app.db — KHÔNG commit
 ├── legacy/          # Code cũ — KHÔNG import
@@ -113,8 +114,7 @@ Không cần Docker hay cài cơ sở dữ liệu: thư mục `data/` và file S
 | `MINIO_SECURE` | `True` | `True` nếu MinIO chạy HTTPS |
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | | Thông tin đăng nhập MinIO |
 | `MINIO_BUCKET` | | Bucket của dự án |
-| `VNSTOCK_API_KEY` | | (Tuỳ chọn) API key vnstock |
-| `PRICE_SOURCE` | `vnstock_poll` | `vnstock_poll` / `ssi_fc` / `dnse` |
+| `PRICE_SOURCE` | `vci_poll` | `vci_poll` / `ssi_fc` / `dnse` |
 | `SSI_FC_CONSUMER_ID` / `SSI_FC_CONSUMER_SECRET` | | (Giai đoạn 10) API dữ liệu SSI FastConnect |
 | `PRICE_DELAY_MINUTES` | `15` | Độ trễ giá hiển thị cho người dùng công khai |
 | `TESSERACT_CMD` | `C:\Program Files\Tesseract-OCR\tesseract.exe` | (Windows) đường dẫn Tesseract |
@@ -137,13 +137,14 @@ python -m jobs.run update_prices    # chạy tay một task cuối ngày
 Chạy thủ công từng pipeline:
 
 ```bash
-python -m pipelines.prices --ticker FPT          # 1 mã
-python -m pipelines.prices --all
+python -m pipelines.indices --holidays            # VNINDEX, VN30, HNXIndex + sinh ngày nghỉ
+python -m pipelines.prices --group VN30           # cập nhật VN30 (45 ngày gần nhất)
+python -m pipelines.prices --ticker FPT VCB       # vài mã
+python -m pipelines.prices --group HOSE --full    # tải lại toàn bộ lịch sử từ 2010
 python -m pipelines.news --all
 python -m pipelines.news_pdf --all               # tải & đọc PDF, chấm độ tin cậy
 python -m pipelines.financials --all --period year
 
-python -m scripts.inventory_legacy               # kiểm kê dữ liệu cũ trên MinIO (chỉ đọc)
 pytest                                           # kiểm thử
 ```
 
@@ -155,7 +156,7 @@ pytest                                           # kiểm thử
 
 Chi tiết từng giai đoạn, tiêu chí hoàn thành và ước lượng: [PROJECT_PLAN.md](PROJECT_PLAN.md).
 
-- [ ] **0 — Dọn nền:** đổi mật khẩu MinIO bị lộ, dựng `core/`, chuyển code cũ vào `legacy/`, kiểm kê dữ liệu cũ
+- [ ] **0 — Dọn nền:** khoá tài khoản MinIO cũ, dựng `core/`, chuyển code cũ vào `legacy/`
 - [ ] **1 — Dữ liệu chuẩn:** VN30 trước rồi mở rộng; giá điều chỉnh, chỉ số, tin, BCTC, khối ngoại + báo cáo chất lượng
 - [ ] **2 — Bot tra cứu:** `/gia`, `/tin`, `/bctc`, `/kythuat`, `/giaithich` → **M1**
 - [ ] **3 — PDF & độ tin cậy:** đọc PDF (text + OCR), nhãn ✅🟢⚪

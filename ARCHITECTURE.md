@@ -37,7 +37,7 @@ Kế hoạch triển khai theo giai đoạn: [PROJECT_PLAN.md](PROJECT_PLAN.md).
 ### 2.1 Sơ đồ
 
 ```
- NGUỒN: vnstock (giá EOD, BCTC, bảng giá) · SSI, HOSE, HNX, UBCKNN (tin + PDF)
+ NGUỒN: Vietcap API công khai (giá EOD, bảng giá) · SSI, HOSE, HNX, UBCKNN (tin + PDF, BCTC)
             │ cuối ngày                          │ trong phiên
             ▼                                    ▼
  ┌─ MỘT TIẾN TRÌNH: python -m app.main (asyncio) ──────────────────────────
@@ -111,7 +111,7 @@ core/
   paths.py         # đường dẫn dữ liệu: price_raw(ticker), price_processed(ticker), ...
   tickers.py       # danh mục mã + ngành (đọc config/tickers.yaml)
   calendar.py      # ngày giao dịch, ngày lễ, giờ phiên (ATO/liên tục/ATC)
-  logging.py
+  log.py
 
 pipelines/                 # CUỐI NGÀY
   prices.py        # OHLCV → điều chỉnh cổ tức/chia tách → processed/prices
@@ -126,13 +126,16 @@ pipelines/                 # CUỐI NGÀY
   credibility.py   # độ tin cậy nguồn tin (mục 6)
   news_classify.py # phân loại sự kiện + trích con số → processed/news_events
 
+sources/                   # client gọi API bên ngoài — dùng chung cho pipelines và realtime
+  vci.py           # Vietcap: nến OHLCV (nhiều mã/lần), danh sách mã theo nhóm (VN30, HOSE...)
+
 realtime/                  # TRONG PHIÊN (mục 7)
   main.py          # khởi động các thành phần theo lịch phiên (được app/main.py gọi)
   state.py         # giá mới nhất, bảng giá, health — trong bộ nhớ
   bus.py           # các asyncio.Queue: ticks, news, alerts
   sources/         # adapter cho từng nguồn — cùng một interface
     base.py        # PriceSource, NewsSource (abstract)
-    vnstock_poll.py
+    vci_poll.py    # polling bảng giá Vietcap (dùng sources/vci.py)
     ssi_fc.py      # SSI FastConnect Data (streaming)
     dnse.py
     disclosure.py  # công bố thông tin HOSE/HNX/UBCKNN
@@ -191,6 +194,7 @@ legacy/            # code cũ — chỉ để tham khảo, không import
 app ──▶ bot, jobs, realtime
 bot ──▶ services ──▶ core
 jobs ──▶ pipelines, features, ml ──▶ core
+pipelines, realtime/sources ──▶ sources ──▶ core
 realtime ──▶ pipelines (credibility, news_classify, pdf_extractor), core
 ```
 
@@ -330,12 +334,16 @@ Phân loại sơ bộ bằng **từ khoá trong tiêu đề** (`config/news_type
 
 ### 4.5 Dữ liệu cũ
 
-Dữ liệu hiện có nằm rải rác trên MinIO cũ (`prices/`, `raw/prices/`, `raw/ssi/`, `raw2/news/`, các bucket `vnstock-data`, `data-raw`).
+**Không dùng lại.** Dữ liệu cũ nằm trên máy chủ MinIO của nơi làm việc trước, không thuộc dự án này, và còn nhiều lỗi (mất gần hết tin 2021, giá thiếu nhiều tháng, không rõ đã điều chỉnh hay chưa). Mọi dữ liệu được **tải lại từ nguồn công khai** theo bảng phạm vi ở mục 4.4.
 
-1. **Kiểm kê trước:** `scripts/inventory_legacy.py` chỉ đọc, báo cáo cho từng vị trí: số mã, khoảng năm của giá, số tin theo năm, tỉ lệ tin có PDF, dung lượng. Ghi ra `reports/inventory_legacy.md`.
-2. Dựa trên báo cáo và bảng ở mục 4.4, quyết định phần nào chuyển, phần nào tải lại.
-3. `scripts/migrate_legacy_data.py` copy vào `data/` theo quy ước ở trên.
-4. **Không xoá dữ liệu cũ** cho tới khi đã kiểm tra bản mới.
+**Giá ngày (`pipelines/prices.py`, `pipelines/indices.py`):**
+- Nguồn Vietcap trả **giá đã điều chỉnh** theo cổ tức/chia tách; khi có sự kiện quyền thì cả lịch sử cũ thay đổi.
+- Hằng ngày chỉ tải 45 ngày gần nhất và lưu bản gốc vào `raw/`. Nếu giá các phiên trùng nhau lệch > 0,2% so với bản đã lưu → tải lại toàn bộ lịch sử mã đó.
+- Bỏ nến của phiên chưa chốt (trước 15:00).
+- Khi tải toàn bộ: bỏ phần trước khoảng trống > 180 ngày (dữ liệu trước niêm yết hoặc mã cũ bị dùng lại, ví dụ VHM 2011–2017) và các nến khối lượng 0 ở đầu chuỗi.
+- `high`/`low` được sửa để bao được `open`/`close` (lỗi lẻ tẻ của nguồn).
+- `value` của cổ phiếu = `close × volume` (ước tính; nguồn trống trước 2022 và đơn vị lẫn lộn). `value` của chỉ số được đổi về đồng.
+- Ngày nghỉ quá khứ trong `config/holidays.yaml` sinh từ lịch sử VN-Index (`python -m pipelines.indices --holidays`); ngày nghỉ tương lai điền tay.
 
 ---
 
@@ -373,7 +381,7 @@ Giờ Việt Nam, ngày giao dịch (đọc từ `core/calendar.py`):
 | Thứ 7 02:00 | `update_financials`, `update_corporate_actions` | |
 | CN 03:00 | `retrain`, `rebuild_event_stats`, `research_report` | Chỉ đưa model lên `latest` nếu qua cổng đánh giá (mục 9.1) |
 
-**Yêu cầu chung cho mọi task:** rate limit ≥ 1 giây/request tới vnstock, tối đa 4 luồng; retry 3 lần (2s → 4s → 8s); không đánh dấu “xong” khi lỗi giữa chừng — trạng thái ghi vào bảng `job_runs`; task lỗi → báo admin qua Telegram. Khởi động lại sau khi máy tắt thì **chạy bù** các task trong ngày chưa `done`. Task nặng (OCR hàng loạt, `build_features`, `retrain`) chạy trong tiến trình con.
+**Yêu cầu chung cho mọi task:** rate limit ≥ 0,5 giây/request tới mỗi nguồn, tối đa 4 luồng; retry 3 lần (2s → 4s → 8s); không đánh dấu “xong” khi lỗi giữa chừng — trạng thái ghi vào bảng `job_runs`; task lỗi → báo admin qua Telegram. Khởi động lại sau khi máy tắt thì **chạy bù** các task trong ngày chưa `done`. Task nặng (OCR hàng loạt, `build_features`, `retrain`) chạy trong tiến trình con.
 
 ---
 
@@ -439,7 +447,7 @@ class PriceSource(ABC):
 
 | Nguồn | Loại | Dùng khi |
 |---|---|---|
-| vnstock (bảng giá/intraday) | Polling 30–60 giây | Giai đoạn A — dễ bắt đầu; API không chính thức, có thể hỏng bất ngờ |
+| Vietcap API công khai (bảng giá/intraday) | Polling 30–60 giây | Giai đoạn A — dễ bắt đầu; API không chính thức, có thể hỏng bất ngờ |
 | SSI FastConnect Data | REST + streaming chính thức | Giai đoạn B — cần tài khoản SSI, đăng ký API |
 | DNSE market data | Streaming chính thức | Phương án dự phòng |
 | Công bố thông tin HOSE/HNX/UBCKNN | Polling 1–2 phút | Nguồn gốc của tin ✅ |
@@ -822,14 +830,14 @@ Thiết kế **cố ý bắt đầu đơn giản**; trên thị trường tài c
 - `.env.example` liệt kê đủ biến, để trống giá trị; `.env`, `data/`, `logs/` nằm trong `.gitignore`.
 - Không log secret, kể cả một phần.
 - **Không mở cổng nào ra internet:** bot dùng long polling (Telegram không cần gọi vào máy); SQLite và Parquet chỉ là file trên máy.
-- **Việc cần làm ngay:** mật khẩu MinIO cũ đã từng bị commit vào lịch sử git → đổi mật khẩu, xoá mọi giá trị mặc định chứa thông tin đăng nhập trong code cũ.
+- **Thông tin đăng nhập MinIO cũ:** máy chủ thuộc nơi làm việc trước. Đã xoá mọi giá trị đăng nhập khỏi code; báo người quản lý máy chủ khoá tài khoản; xoá các biến `MINIO_*` khỏi `.env`. Dự án không dùng máy chủ đó nữa.
 - **Sao lưu hằng đêm:** `data/app.db` (dùng API backup của sqlite3, không copy file đang mở), `processed/`, `models/`, `predictions/` sang ổ khác hoặc MinIO. `raw/` tải lại được nên ưu tiên thấp hơn.
 
 ---
 
 ## 12. Phụ thuộc, hạ tầng & chi phí
 
-- Chọn **một** phiên bản `vnstock` duy nhất (bản mới, có API `Finance`), gỡ `vnstock3` và các bản cũ.
+- **Không dùng `vnstock`/`vnstock3`/`vnai`:** PyPI đã cách ly các gói này từ 24/09/2026 để rà soát bảo mật, và `vnai` thu thập thông tin máy rồi gửi về máy chủ của họ. Thay bằng `sources/vci.py` gọi thẳng API công khai của Vietcap qua `httpx`.
 - Thư viện chính: `python-telegram-bot`, `apscheduler`, `pydantic-settings`, `pandas`, `pyarrow`, `duckdb`, `pandas-ta`, `scikit-learn`, `lightgbm`, `optuna`, `shap`, `mplfinance`, `rapidfuzz`, `pdfplumber`, `pytesseract`, `pdf2image`, `httpx`, `websockets`. `minio` chỉ cần khi dùng backend MinIO. SQLite có sẵn trong Python.
 - Phần mềm hệ thống: **Tesseract OCR** (`vie`), **Poppler**. Cấu hình qua `TESSERACT_CMD`, `POPPLER_PATH` trên Windows.
 - **Không bắt buộc Docker.** `docker-compose.yml` chỉ giữ MinIO, là tuỳ chọn, dùng để sao lưu hoặc đọc dữ liệu cũ.
@@ -840,7 +848,7 @@ Thiết kế **cố ý bắt đầu đơn giản**; trên thị trường tài c
 | Thành phần | Chi phí | Ghi chú |
 |---|---|---|
 | Telegram Bot API | Miễn phí | |
-| vnstock, API tin SSI, công bố thông tin sở GDCK | Miễn phí | API không chính thức nên có thể hỏng hoặc bị giới hạn tần suất |
+| API công khai Vietcap, API tin SSI, công bố thông tin sở GDCK | Miễn phí | API không chính thức nên có thể hỏng hoặc bị giới hạn tần suất |
 | SSI FastConnect Data / DNSE (GĐ 10) | Thường miễn phí với tài khoản chứng khoán, cần đăng ký | Đọc điều khoản: thường chỉ cho dùng cá nhân |
 | Python, thư viện, SQLite, DuckDB, Tesseract | Miễn phí, mã nguồn mở | |
 | Máy chạy | 0 đồng nếu chạy trên máy cá nhân | **Tuỳ chọn trả phí:** VPS nhỏ nếu cần chạy 24/7 |
@@ -864,7 +872,7 @@ Thiết kế **cố ý bắt đầu đơn giản**; trên thị trường tài c
 | Code cũ | Đích mới | Ghi chú |
 |---|---|---|
 | `config/settings.py`, `utils/minio.py`, `ingestion/storage.py`, `processing/utils.py` | `core/config.py`, `core/storage.py` | Gộp 4 cách tạo client thành 1 |
-| `ingestion/price/vnstock_loader.py` | `pipelines/prices.py` | Viết lại theo API vnstock mới |
+| `ingestion/price/vnstock_loader.py` | `pipelines/prices.py` | Viết lại, gọi Vietcap qua `sources/vci.py` |
 | `ingestion/price/cleaner.py` | `pipelines/cleaning/price_cleaner.py` | Giữ logic; bỏ điền ngày nghỉ lễ giả |
 | `ingestion/price/realtime_ws.py` | `realtime/` | Viết lại theo kiến trúc mục 7 (adapter, state trong bộ nhớ, reconnect) |
 | `ingestion/SSI/ssi_historical_scraper.py` | `pipelines/news.py` + `realtime/sources/` | Giữ phần gọi API; sửa checkpoint khi lỗi |
