@@ -11,7 +11,7 @@ from datetime import date
 import pandas as pd
 
 from core import paths, tickers
-from core.storage import Storage, get_storage
+from core.storage import Storage, get_cached_storage
 
 _TICKER_RE = re.compile(r"^[A-Z0-9]{3,10}$")
 WEEKS_52 = 250  # số phiên xấp xỉ 52 tuần
@@ -60,7 +60,7 @@ _available_cache: dict[int, tuple[float, list[str]]] = {}
 
 def available(storage: Storage | None = None) -> list[str]:
     """Các mã đã có dữ liệu giá (nhớ tạm 10 phút: liệt kê ~1.500 file trên MinIO mất ~1 s)."""
-    storage = storage or get_storage()
+    storage = storage or get_cached_storage()
     hit = _available_cache.get(id(storage))
     if hit and time.monotonic() - hit[0] < AVAILABLE_TTL:
         return hit[1]
@@ -101,7 +101,7 @@ def suggest(t: str, have: list[str], n: int = 3) -> list[str]:
 
 
 def load_prices(ticker: str, storage: Storage | None = None) -> pd.DataFrame:
-    storage = storage or get_storage()
+    storage = storage or get_cached_storage()
     df = storage.read_parquet(paths.price_processed(ticker))
     df["date"] = pd.to_datetime(df["date"])
     return df.sort_values("date").reset_index(drop=True)

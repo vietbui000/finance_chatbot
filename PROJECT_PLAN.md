@@ -114,7 +114,7 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 - [x] Gợi ý mã khi gõ sai; cache 10 phút; giới hạn tần suất.
 
 **Tiêu chí hoàn thành**
-- Mọi lệnh trả lời < 3 giây (có cache < 1 giây). — ✅ < 3 giây trên MinIO (`/bctc` ~1,2 s); ⬜ chưa có cache Parquet trong RAM (AR §8.5) nên chưa đạt < 1 giây.
+- Mọi lệnh trả lời < 3 giây (có cache < 1 giây). — ✅ < 3 giây trên MinIO (`/bctc` ~1,2 s); có cache trong RAM (`CachedStorage`, TTL 10 phút, giới hạn 256 MB): đọc lại ~0,03 s.
 - ≥ 40 thuật ngữ trong glossary.
 - Bot không gọi API bên ngoài; có test định dạng tin nhắn và test từ cấm.
 

@@ -9,7 +9,7 @@ from datetime import date
 import pandas as pd
 
 from core import paths
-from core.storage import Storage, get_storage
+from core.storage import Storage, get_cached_storage
 from pipelines import financials as F
 
 
@@ -77,7 +77,7 @@ def has_financials(ticker: str, storage: Storage | None = None) -> bool:
         key = paths.financials_processed("income_statement", "quarter", ticker)
     except ValueError:
         return False
-    return (storage or get_storage()).exists(key)
+    return (storage or get_cached_storage()).exists(key)
 
 
 def snapshot(
@@ -92,7 +92,7 @@ def snapshot(
 
     None nếu chưa có dữ liệu.
     """
-    storage = storage or get_storage()
+    storage = storage or get_cached_storage()
     period = "quarter"
     inc = F.load("income_statement", period, ticker, storage)
     if inc is None or inc.empty:

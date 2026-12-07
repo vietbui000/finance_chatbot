@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from core import paths
-from core.storage import Storage, get_storage
+from core.storage import Storage, get_cached_storage
 
 # Nguồn công bố thông tin chính thức (sở giao dịch) — phân biệt với báo chí
 OFFICIAL_SOURCES = {"HOSE", "HNX", "UPCOM", "UBCKNN", "VSD"}
@@ -30,12 +30,12 @@ def has_news(ticker: str, storage: Storage | None = None) -> bool:
         key = paths.news_processed(ticker)
     except ValueError:  # chuỗi người dùng gõ không phải mã hợp lệ
         return False
-    return (storage or get_storage()).exists(key)
+    return (storage or get_cached_storage()).exists(key)
 
 
 def latest(ticker: str, n: int = 8, storage: Storage | None = None) -> list[NewsItem]:
     """`n` tin mới nhất của một mã (mới nhất trước)."""
-    storage = storage or get_storage()
+    storage = storage or get_cached_storage()
     key = paths.news_processed(ticker)
     if not storage.exists(key):
         return []
