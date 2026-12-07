@@ -146,5 +146,10 @@ def research_report(factor: str, version: str) -> str:
     return f"reports/research/{_safe(factor)}/{_safe(version)}.md"
 
 
+def data_quality_report(d: date | str, ext: str = "parquet") -> str:
+    """Báo cáo chất lượng dữ liệu giá của một ngày chạy: `parquet` (mỗi mã một dòng) hoặc `md`."""
+    return f"reports/data_quality/{_d(d)}.{_safe(ext)}"
+
+
 def model_report(model_name: str, version: str) -> str:
     return f"reports/models/{_safe(model_name)}/{_safe(version)}.md"

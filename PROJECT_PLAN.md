@@ -93,7 +93,7 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
   - ✅ 07/12/2026: SSI xong — 540.661 tin, 1.664 mã, 02/2019 → nay (500k nhập từ dữ liệu cũ + 40k tải mới), 58% có link PDF. **Lỗ hổng 2021 nằm ở chính SSI** (~5–25 tin/mã/nửa năm) → cần nguồn công bố thông tin HOSE/HNX (GĐ 3). Còn thiếu: phân loại theo từ khoá tiêu đề.
 - [x] `pipelines/financials.py`: BCTC năm + quý, **kèm ngày công bố** — ✅ toàn thị trường (1.512/1.516 mã có giá; BMK, HAV, PLO, SD8 nguồn không có): 4 báo cáo + chỉ số tài chính, nguồn Vietcap IQ, lưu trên MinIO. ~280 mã UPCOM chỉ có BCTC năm. Nguồn **chỉ có từ 2018** (không đạt mốc ~2015; cần nguồn khác nếu muốn xa hơn).
 - [ ] Danh sách mã gồm cả **mã đã huỷ niêm yết**.
-- [ ] `scripts/data_quality_report.py`: ngày thiếu, giá âm/0, nhảy giá > biên độ, trùng lặp.
+- [ ] `scripts/data_quality_report.py`: ngày thiếu, giá âm/0, nhảy giá > biên độ, trùng lặp. — ✅ 07/12/2026 đã viết: phiên thiếu chia theo nguyên nhân (mã ít thanh khoản không có giao dịch, chuyển sàn, diện hạn chế chỉ giao dịch thứ Sáu, còn lại là đáng ngờ). Lần chạy đầu: 1.516 mã, 76% không có vấn đề, 484 phiên thiếu đáng ngờ ở 45 mã, 0 phiên trùng / vào ngày nghỉ / giá lỗi, 274 mã ngừng cập nhật > 10 phiên. Còn: chạy lại khi có giá gốc toàn thị trường, xem tay các mã đáng ngờ.
 
 **Tiêu chí hoàn thành**
 - VN30: giá từ ~2016, BCTC từ ~2015, tin (tiêu đề) từ ~2018. Universe thanh khoản: ≥ 95% mã có lịch sử giá ≥ 5 năm (hoặc từ ngày niêm yết).
