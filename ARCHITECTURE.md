@@ -114,13 +114,14 @@ core/
   log.py
 
 pipelines/                 # CUỐI NGÀY
-  prices.py        # OHLCV → điều chỉnh cổ tức/chia tách → processed/prices
+  prices.py        # OHLCV (Vietcap, đã điều chỉnh) → processed/prices
   indices.py       # VN-Index, VN30, chỉ số ngành
   foreign_flow.py  # giao dịch khối ngoại (nếu nguồn có)
   news.py          # SSI + công bố thông tin → dedup → processed/news
   news_pdf.py      # tải PDF → trích xuất (text / OCR) → processed/news
   financials.py    # BCTC → chuẩn hoá, kèm ngày công bố
-  corporate_actions.py
+  corporate_actions.py  # sự kiện quyền, niêm yết, chuyển sàn (Vietcap IQ) → processed/corporate_actions
+  unadjusted.py    # dựng lại giá gốc + cờ trần/sàn → processed/prices_unadjusted
   cleaning/
     price_cleaner.py · text_cleaner.py · pdf_extractor.py
   credibility.py   # độ tin cậy nguồn tin (mục 6)
@@ -219,9 +220,11 @@ raw/                                    # dữ liệu gốc, bất biến
   news/disclosure/{exchange}/{YYYY-MM-DD}.json
   news/pdf/{TICKER}/{news_id}.pdf
   financials/{TICKER}/{YYYY-MM-DD}.json.gz  # phản hồi gốc, chỉ ghi khi nguồn đổi số liệu
+  corporate_actions/{TICKER}/{YYYY-MM-DD}.json.gz  # sự kiện gốc + giá quyền mua, chỉ ghi khi đổi
 
 processed/
-  prices/{TICKER}.parquet
+  prices/{TICKER}.parquet               # giá đã điều chỉnh (nguồn)
+  prices_unadjusted/{TICKER}.parquet    # giá gốc dựng lại, đã kiểm chứng + trần/sàn
   indices/{INDEX}.parquet
   foreign_flow/{TICKER}.parquet
   corporate_actions/{TICKER}.parquet
@@ -352,6 +355,20 @@ Dữ liệu cũ nằm trong bucket `project3` trên máy chủ MinIO của anh m
 - `value` của cổ phiếu = `close × volume` (ước tính; nguồn trống trước 2022 và đơn vị lẫn lộn). `value` của chỉ số được đổi về đồng.
 - Ngày nghỉ quá khứ trong `config/holidays.yaml` sinh từ lịch sử VN-Index (`python -m pipelines.indices --holidays`); ngày nghỉ tương lai điền tay.
 
+**Sự kiện quyền (`pipelines/corporate_actions.py`, nguồn Vietcap IQ `events`):**
+- Cổ tức tiền (DIV), phát hành cổ phiếu (ISS: cổ tức cổ phiếu, thưởng, quyền mua, ESOP, riêng lẻ...), niêm yết mới (NLIS), chuyển sàn (MOVE), huỷ niêm yết (SUSP); lịch sử từ ~2007. Có cả sự kiện có GDKHQ trong tương lai.
+- Giá phát hành quyền mua không có trong danh sách → `events/{id}`: `totalValue / issueVolumn`. Giá đã biết thì dùng lại.
+- **Giới hạn tốc độ:** ~100 request liên tục bị chặn IP (HTTP 418 hoặc treo kết nối) hàng chục phút. Pipeline giữ 2 giây/request, gặp 418/429/403 hoặc 3 mã lỗi liên tiếp thì dừng cả lượt. Toàn thị trường ~2,7 giờ.
+
+**Giá gốc (`pipelines/unadjusted.py`):**
+- Vietcap điều chỉnh: giá điều chỉnh = giá gốc × tích hệ số f của các sự kiện sau đó; f = giá tham chiếu GDKHQ / giá đóng cửa phiên trước theo công thức của sở, **làm tròn 4 chữ số thập phân**. ESOP, phát hành riêng lẻ không điều chỉnh.
+- Dựng ngược từ phiên mới nhất; mỗi đoạn giữa hai ngày GDKHQ được **kiểm chứng bằng bước giá** (giá gốc phải là bội số 10/50/100 đ trên HOSE, 100 đ trên HNX/UPCOM). Không khớp → thử bỏ bớt sự kiện cùng ngày (Vietcap có khi bỏ sót, thường là quyền mua giá 10.000 đ), dò f ±0,3%, rồi f = 1 (Vietcap chưa áp sự kiện mới nhất). Vẫn không khớp → để trống giá gốc, `verified = False`, không đoán.
+- Vietcap có khi ghi một sự kiện hai lần (cùng nội dung, cùng tiêu đề) → bỏ bản trùng.
+- Sàn từng giai đoạn suy từ sự kiện chuyển sàn (bước giá, biên độ theo sàn lúc đó).
+- Trần/sàn: HOSE ±7%, HNX ±10% từ 2014; giá tham chiếu = giá đóng cửa gốc phiên trước (ngày GDKHQ: theo công thức). Không tính cho UPCOM (tham chiếu là giá bình quân phiên trước), phiên sau khi nghỉ > 30 ngày và phiên đầu tiên sau chuyển sàn.
+- Kết quả 07/12/2026, VN30: 98,9% phiên kiểm chứng được, 29/30 mã ≥ 99% (STB lệch trước 2016); 0 phiên vượt biên độ. Mẫu ngẫu nhiên (bản thử): UPCOM khớp kém hơn hẳn HOSE/HNX.
+- Giá gốc phụ thuộc giá điều chỉnh → **dựng lại sau mỗi lần cập nhật giá** (`--rebuild-only`, không gọi nguồn, vài giây cho VN30).
+
 ---
 
 ## 5. Lịch chạy
@@ -376,6 +393,7 @@ Giờ Việt Nam, ngày giao dịch (đọc từ `core/calendar.py`):
 | Giờ | Task | Mô tả |
 |---|---|---|
 | 15:30 | `update_prices`, `update_indices`, `update_foreign_flow` | Tải dữ liệu EOD, merge vào `processed/` |
+| sau `update_prices` | `rebuild_unadjusted` | Dựng lại giá gốc + trần/sàn từ giá mới (không gọi nguồn) |
 | 15:30 | `archive_intraday` | Dồn nến 1 phút hôm nay từ SQLite xuống `raw/intraday/`, xoá nến cũ hơn 10 phiên |
 | 15:45 | `evaluate_predictions` | Ghi `actual_return` cho các dự báo đến hạn |
 | 16:00 | `update_news` | Quét lại tin 3 ngày gần nhất để bù những gì realtime bỏ sót |

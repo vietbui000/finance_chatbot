@@ -86,8 +86,8 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 - [ ] Tải lại từ nguồn công khai theo bảng phạm vi dữ liệu (AR §4.4). Dữ liệu MinIO cũ: chỉ **tin SSI** đáng dùng lại (516k tin 2019–05/2026, cần khử trùng và tải bù 12/2020–11/2021); giá và BCTC cũ không dùng (kiểm kê 07/12/2026).
 - [x] `sources/vci.py`, `pipelines/prices.py`, `pipelines/indices.py` (VNINDEX, VN30, HNXIndex) + sinh ngày nghỉ từ VN-Index — ✅ toàn thị trường: 1.516 cổ phiếu HOSE/HNX/UPCOM, ~4 triệu phiên, lưu trên MinIO.
 - [ ] Làm trọn vẹn cho **VN30** trước (giá, tin, BCTC), sau đó mới mở rộng ra universe thanh khoản.
-- [ ] `pipelines/prices.py`: OHLCV, dedup, **giá điều chỉnh** (`adj_close`), cờ trần/sàn.
-- [ ] `pipelines/corporate_actions.py`, `pipelines/indices.py` (VN-Index, VN30, chỉ số ngành).
+- [ ] `pipelines/prices.py`: OHLCV, dedup, **giá điều chỉnh** (`adj_close`), cờ trần/sàn. — ✅ 07/12/2026: nguồn trả sẵn giá điều chỉnh; giá gốc + cờ trần/sàn dựng lại trong `pipelines/unadjusted.py`, kiểm chứng bằng bước giá (VN30: 98,9% phiên, 0 phiên vượt biên độ). Còn: chạy toàn thị trường (~2,7 giờ vì giới hạn tốc độ Vietcap IQ), cờ trần/sàn cho UPCOM.
+- [ ] `pipelines/corporate_actions.py`, `pipelines/indices.py` (VN-Index, VN30, chỉ số ngành). — ✅ sự kiện quyền + chuyển sàn + huỷ niêm yết (Vietcap IQ, từ ~2007), đã chạy VN30; còn: chỉ số ngành.
 - [ ] `pipelines/foreign_flow.py` — nếu nguồn có dữ liệu khối ngoại.
 - [ ] `pipelines/news.py`: SSI + công bố thông tin, dedup, giờ công bố chuẩn múi giờ; phân loại sơ bộ theo từ khoá tiêu đề (`config/news_types.yaml`) để quyết định có tải PDF hay không. — ✅ phần SSI (nhập tin cũ, tải tin mới); còn: công bố thông tin của sở, phân loại từ khoá.
   - ✅ 07/12/2026: SSI xong — 540.661 tin, 1.664 mã, 02/2019 → nay (500k nhập từ dữ liệu cũ + 40k tải mới), 58% có link PDF. **Lỗ hổng 2021 nằm ở chính SSI** (~5–25 tin/mã/nửa năm) → cần nguồn công bố thông tin HOSE/HNX (GĐ 3). Còn thiếu: phân loại theo từ khoá tiêu đề.
