@@ -56,8 +56,8 @@ logs/
 data/
 datasets/
 
-# Machine learning / model artifacts
-models/
+# Machine learning / model artifacts (model thật nằm trong data/models/)
+/models/
 *.pt
 *.pth
 *.ckpt
@@ -77,6 +77,7 @@ docker-compose.override.yml
 
 # Misc
 .pytest_cache/
+.ruff_cache/
 coverage.xml
 .coverage
 
@@ -87,3 +88,6 @@ coverage.xml
 # Ignore user-specific config and credentials
 config.yaml
 credentials.json
+
+# Báo cáo kiểm kê dữ liệu cũ (chứa tên bucket/đường dẫn nội bộ)
+reports/inventory_*

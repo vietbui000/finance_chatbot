@@ -1,0 +1,17 @@
+[project]
+name = "finance-chatbot"
+version = "0.1.0"
+requires-python = ">=3.13"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -m 'not integration'"
+markers = ["integration: gọi API/dịch vụ thật — chạy thủ công bằng -m integration"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["legacy", "notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "T20"]   # T20: cấm print()

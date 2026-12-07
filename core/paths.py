@@ -1,0 +1,124 @@
+"""Quy ước đường dẫn dữ liệu (ARCHITECTURE §4.1).
+
+Mọi đường dẫn file dữ liệu đều sinh từ đây — không viết chuỗi cứng ở nơi khác.
+Đường dẫn là key tương đối, dùng chung cho backend local và MinIO.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+
+_TICKER_RE = re.compile(r"^[A-Z0-9]{3,10}$")
+_SAFE_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
+
+
+def _ticker(t: str) -> str:
+    t = t.strip().upper()
+    if not _TICKER_RE.match(t):
+        raise ValueError(f"Mã không hợp lệ: {t!r}")
+    return t
+
+
+def _safe(part: str) -> str:
+    if not _SAFE_RE.match(part) or part in {".", ".."}:
+        raise ValueError(f"Thành phần đường dẫn không hợp lệ: {part!r}")
+    return part
+
+
+def _d(d: date | str) -> str:
+    return d.isoformat() if isinstance(d, date) else date.fromisoformat(d).isoformat()
+
+
+# ---------- raw (bất biến) ----------
+def price_raw(ticker: str, d: date | str) -> str:
+    return f"raw/prices/{_ticker(ticker)}/{_d(d)}.parquet"
+
+
+def index_raw(index: str, d: date | str) -> str:
+    return f"raw/indices/{_safe(index.upper())}/{_d(d)}.parquet"
+
+
+def intraday_raw(d: date | str) -> str:
+    return f"raw/intraday/{_d(d)}/bars_1m.parquet"
+
+
+def news_raw(source: str, ticker: str, d: date | str) -> str:
+    return f"raw/news/{_safe(source)}/{_ticker(ticker)}/{_d(d)}.json"
+
+
+def disclosure_raw(exchange: str, d: date | str) -> str:
+    return f"raw/news/disclosure/{_safe(exchange.upper())}/{_d(d)}.json"
+
+
+def news_pdf(ticker: str, news_id: str) -> str:
+    return f"raw/news/pdf/{_ticker(ticker)}/{_safe(str(news_id))}.pdf"
+
+
+def financials_raw(report: str, period: str, ticker: str) -> str:
+    return f"raw/financials/{_safe(report)}/{_safe(period)}/{_ticker(ticker)}.parquet"
+
+
+# ---------- processed ----------
+def price_processed(ticker: str) -> str:
+    return f"processed/prices/{_ticker(ticker)}.parquet"
+
+
+def index_processed(index: str) -> str:
+    return f"processed/indices/{_safe(index.upper())}.parquet"
+
+
+def foreign_flow(ticker: str) -> str:
+    return f"processed/foreign_flow/{_ticker(ticker)}.parquet"
+
+
+def corporate_actions(ticker: str) -> str:
+    return f"processed/corporate_actions/{_ticker(ticker)}.parquet"
+
+
+def news_processed(ticker: str) -> str:
+    return f"processed/news/{_ticker(ticker)}.parquet"
+
+
+def news_events(ticker: str) -> str:
+    return f"processed/news_events/{_ticker(ticker)}.parquet"
+
+
+EVENT_STATS = "processed/event_stats.parquet"
+
+
+def financials_processed(report: str, period: str, ticker: str) -> str:
+    return f"processed/financials/{_safe(report)}/{_safe(period)}/{_ticker(ticker)}.parquet"
+
+
+# ---------- features ----------
+def features_daily(ticker: str) -> str:
+    return f"features/daily/{_ticker(ticker)}.parquet"
+
+
+FEATURES_MARKET = "features/market/daily.parquet"
+
+
+def factors(d: date | str) -> str:
+    return f"features/factors/{_d(d)}.parquet"
+
+
+# ---------- predictions, models, reports ----------
+def predictions(model_name: str, d: date | str) -> str:
+    return f"predictions/{_safe(model_name)}/{_d(d)}.parquet"
+
+
+def model_dir(model_name: str, version: str) -> str:
+    return f"models/{_safe(model_name)}/{_safe(version)}"
+
+
+def model_latest(model_name: str) -> str:
+    return f"models/{_safe(model_name)}/latest.json"
+
+
+def research_report(factor: str, version: str) -> str:
+    return f"reports/research/{_safe(factor)}/{_safe(version)}.md"
+
+
+def model_report(model_name: str, version: str) -> str:
+    return f"reports/models/{_safe(model_name)}/{_safe(version)}.md"
