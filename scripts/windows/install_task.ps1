@@ -1,4 +1,4 @@
-# Đăng ký finance_chatbot chạy cùng Windows (Task Scheduler) — chạy MỘT lần trong PowerShell:
+﻿# Đăng ký finance_chatbot chạy cùng Windows (Task Scheduler) — chạy MỘT lần trong PowerShell:
 #     powershell -ExecutionPolicy Bypass -File scripts\windows\install_task.ps1
 # Gỡ:  Unregister-ScheduledTask -TaskName FinanceChatbot -Confirm:$false
 #
