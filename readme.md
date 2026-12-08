@@ -144,6 +144,10 @@ python -m pipelines.prices --group HOSE --full    # tải lại toàn bộ lịc
 python -m pipelines.news --all
 python -m pipelines.news_pdf --all               # tải & đọc PDF, chấm độ tin cậy
 python -m pipelines.financials --group VN30       # BCTC năm + quý + chỉ số (từ 2018); bỏ qua mã không đổi
+python -m pipelines.corporate_actions --group VN30          # sự kiện quyền + dựng lại giá gốc, cờ trần/sàn
+python -m pipelines.corporate_actions --group VN30 --rebuild-only  # chỉ dựng lại giá gốc (sau khi cập nhật giá)
+python -m pipelines.corporate_actions --group HOSE HNX UPCOM --resume  # chạy tiếp lượt bị dừng (Ctrl+C, tắt máy)
+python -m scripts.data_quality_report --show 30   # báo cáo chất lượng giá → reports/data_quality/
 
 pytest                                           # kiểm thử
 ```
