@@ -132,6 +132,9 @@ def features_daily(ticker: str) -> str:
 
 
 FEATURES_MARKET = "features/market/daily.parquet"
+FEATURES_TICKERS = "features/market/tickers.parquet"  # mỗi mã một dòng ở phiên gần nhất (features/market.py)
+FEATURES_SECTORS = "features/market/sectors.parquet"
+FEATURES_FUNDAMENTAL = "features/fundamental/tickers.parquet"  # lợi nhuận/vốn/cổ phiếu (features/fundamental.py)
 
 
 def factors(d: date | str) -> str:

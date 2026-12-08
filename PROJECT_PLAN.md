@@ -161,11 +161,11 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 ## Giai đoạn 4 — Tự động hoá cuối ngày (1 tuần)
 
 **Đầu việc**
-- [ ] `jobs/scheduler.py` theo AR §5.2; bỏ qua ngày nghỉ (từ `core/calendar.py`).
-- [ ] `app/main.py`: một tiến trình chạy bot + lịch jobs; task nặng chạy trong tiến trình con.
-- [ ] Bảng `job_runs`; chạy bù task chưa xong khi khởi động lại; job lỗi → nhắn admin.
-- [ ] Tự khởi động lại khi tiến trình chết (Task Scheduler / NSSM) + sao lưu `data/` hằng đêm (AR §11).
-- [ ] Lệnh admin `/trangthai`.
+- [x] `jobs/scheduler.py` theo AR §5.2; bỏ qua ngày nghỉ (từ `core/calendar.py`). — ✅ 08/12/2026: vòng lặp tự viết (không APScheduler), **chạy bù lần chạy gần nhất đã lỡ** của mỗi task khi khởi động (máy không bật liên tục), phụ thuộc giữa task, thử lại 3 lần. 10 task: giá, chỉ số, giá gốc, tin, PDF tin 7 ngày (ngày giao dịch); sao lưu (hằng đêm); danh mục mã, BCTC, sự kiện quyền (thứ 7), báo cáo chất lượng (CN). Chạy tay `python -m jobs.run`.
+- [x] `app/main.py`: một tiến trình chạy bot + lịch jobs; task nặng chạy trong tiến trình con. — ✅ mọi task là tiến trình con, giới hạn thời gian, dừng cả cây tiến trình khi quá giờ; `--only bot|jobs`.
+- [x] Bảng `job_runs`; chạy bù task chưa xong khi khởi động lại; job lỗi → nhắn admin. — ✅ lần chạy bị ngắt (máy tắt giữa chừng) tính là lỗi và chạy lại; lỗi và cảnh báo (dòng WARNING trong log task) đều nhắn admin, đã che bí mật.
+- [ ] Tự khởi động lại khi tiến trình chết (Task Scheduler / NSSM) + sao lưu `data/` hằng đêm (AR §11). — ✅ code: `scripts/windows/install_task.ps1` (chạy khi đăng nhập, chết thì chạy lại sau 1 phút), task `backup` (database → `backup/app/`, giữ 14 bản; kéo tin/OCR/danh mục từ MinIO về máy). Còn: cài task trên máy. Database: máy chủ PostgreSQL cũ từ chối kết nối cổng 5432 (08/12/2026) → **tạm dùng SQLite** `data/app.db` (đã thử sao lưu lên `backup/app/`). Sau: Neon free hoặc PostgreSQL trên Oracle VM — nếu Neon thì phải giảm số lần lịch đọc `job_runs` (hiện mỗi phút) để database được ngủ.
+- [x] Lệnh admin `/trangthai`. — ✅ trạng thái từng task (✅ ⏳ 🕒 ⏸ 🔁 ❌), lỗi gần nhất, lần chạy tới; không hiện trong menu.
 
 **Tiêu chí hoàn thành:** chạy 10 phiên liên tục không cần can thiệp tay; mọi lỗi được báo.
 
@@ -176,18 +176,18 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 Giai đoạn mang lại giá trị lớn nhất cho người mới, **chưa cần ML**.
 
 **Đầu việc**
-- [ ] `features/technical.py`, `features/fundamental.py`, `features/risk.py` (AR §9.6): độ biến động, tháng xấu nhất, VaR 95% 1 tháng quy ra tiền, beta, thanh khoản.
-- [ ] `features/market.py` + `ml/regime.py` bản luật cố định (AR §9.3).
-- [ ] `bot/services/overview.py`: thẻ `/tongquan` (AR §8.2) — xu hướng, thị trường, định giá, tin, rủi ro, “Người mới nên biết”. Mục dự báo hiển thị “đang phát triển”.
-- [ ] Luật “đèn giao thông” xu hướng và rủi ro — viết thành bảng luật rõ ràng, có test.
-- [ ] `/kiemtra` (AR §8.4).
-- [ ] Bảng SQLite `users`, `portfolio` + `/danhmuc`: tỉ trọng, tập trung ngành, VaR danh mục, tương quan.
-- [ ] `/thitruong` + task `send_market_summary` 17:15 cho người đăng ký.
-- [ ] `/xoadulieu`.
+- [x] `features/technical.py`, `features/fundamental.py`, `features/risk.py` (AR §9.6): độ biến động, tháng xấu nhất, VaR 95% 1 tháng quy ra tiền, beta, thanh khoản. — ✅ 08/12/2026 `features/risk.py` (+ `var_backtest`); `features/fundamental.py` (task `build_fundamental` thứ 7 sau BCTC, ~3 phút: EPS, giá trị sổ sách/cp — 1.439 mã có BCTC, 1.186 có EPS dương) → `build_market` tính P/E, P/B từng mã và trung vị ngành (≥ 3 mã có lãi).
+- [x] `features/market.py` + `ml/regime.py` bản luật cố định (AR §9.3). — ✅ 08/12/2026: task `build_market` (sau giá + chỉ số, ~1,5 phút): trạng thái thị trường (tăng/giảm/đi ngang/biến động mạnh), độ rộng (% mã trên MA50, giữ trạng thái tối đa 5 phiên cho mã không giao dịch), xếp hạng lợi suất 3 tháng của mã và ngành. 08/12/2026: GIẢM, 28% số mã trên MA50.
+- [x] `bot/services/overview.py`: thẻ `/tongquan` (AR §8.2) — xu hướng, thị trường, định giá, tin, rủi ro, “Người mới nên biết”. Mục dự báo hiển thị “đang phát triển”. — ✅ 08/12/2026: mỗi phần độc lập (thiếu dữ liệu phần nào thì bỏ phần đó), đọc các nguồn song song: 1,7–3,3 s khi chưa có cache trên MinIO; tin ưu tiên ✅ trong 30 ngày; nút giải thích thuật ngữ (+3 thuật ngữ: VaR, beta, sụt giảm từ đỉnh). 08/12: thêm P/E, P/B so với TB ngành. Còn: tin kèm tác động lịch sử (GĐ 8).
+- [x] Luật “đèn giao thông” xu hướng và rủi ro — viết thành bảng luật rõ ràng, có test. — ✅ `bot/services/lights.py`. Phân bố 08/12/2026 (1.003 mã còn giao dịch, thị trường giảm): xu hướng 64% tiêu cực / 18% / 18%; rủi ro 65% cao (847 mã < 5 tỷ/phiên), riêng 156 mã ≥ 5 tỷ/phiên: 31% thấp, 60% trung bình, 9% cao.
+- [x] `/kiemtra` (AR §8.4). — ✅ 08/12/2026 `bot/services/checklist.py`: thanh khoản, diện cảnh báo, biến động quy ra tiền, lịch sử, tin ✅/⚪, P/E so với ngành, GDKHQ 30 ngày tới + mùa KQKD; công thức cỡ vị thế với con số người dùng nhập (`/kiemtra FPT 2 7`), cảnh báo khi mức cắt lỗ < 2,5 phiên dao động. ~2,4 s.
+- [x] Bảng SQLite `users`, `portfolio` + `/danhmuc`: tỉ trọng, tập trung ngành, VaR danh mục, tương quan. — ✅ 08/12/2026 `bot/services/users.py`, `portfolio.py`: tối đa 30 mã; VaR cả danh mục (chuỗi giá trị với khối lượng hiện tại) so với tổng VaR từng mã để thấy lợi ích đa dạng hoá; cặp tương quan ≥ 0,7; cảnh báo > 30% một mã, > 50% một ngành, tương quan TB ≥ 0,5, cần > 5 phiên để bán hết. ~0,6 s cho 5 mã.
+- [x] `/thitruong` + task `send_market_summary` 17:15 cho người đăng ký. — ✅ 08/12/2026: trạng thái + lý do, VN30/HNX, số mã tăng/giảm, độ rộng so với 5 phiên trước, 3 ngành mạnh/yếu; `/thitruong dangky|huy`; `bot/broadcast.py` chỉ gửi đúng ngày của phiên (chạy bù hôm sau thì bỏ), người chặn bot tự huỷ đăng ký, ≤ 20 tin/giây. Khối ngoại: chờ pipeline `update_foreign_flow`.
+- [x] `/xoadulieu`. — ✅ 08/12/2026: hỏi lại bằng nút, xoá users + danh mục + theo dõi + cảnh báo đã gửi. Lưu ý: bản sao lưu app.db hằng đêm vẫn còn dữ liệu cũ tới 14 ngày (KEEP_DAYS) rồi tự xoá.
 
 **Tiêu chí hoàn thành**
 - 5 người mới (bạn bè, người thân) đọc thẻ `/tongquan` và trả lời được: *“mã này đang xu hướng gì, rủi ro cỡ nào, có tin gì quan trọng”* mà không cần hỏi thêm.
-- Rủi ro quy ra tiền kiểm chứng ngược: VaR 95% 1 tháng bị vượt khoảng 5% số tháng trong lịch sử (± sai số hợp lý).
+- Rủi ro quy ra tiền kiểm chứng ngược: VaR 95% 1 tháng bị vượt khoảng 5% số tháng trong lịch sử (± sai số hợp lý). — ✅ 08/12/2026 (`features.risk.var_backtest`, 285 mã ngẫu nhiên, 36.107 tháng): **5,43%**; mã ≥ 5 tỷ/phiên 7,96%; vượt dồn vào năm khủng hoảng (2022: 11,6%) → thẻ hiện thêm tháng xấu nhất 1 năm, glossary ghi rõ VaR không phải mức tệ nhất.
 - Không tin nhắn nào lọt từ cấm (test tự động).
 
 ---

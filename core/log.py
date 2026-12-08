@@ -50,7 +50,8 @@ def setup_logging(level: str | None = None, to_file: bool = True) -> None:
     # Console Windows mặc định cp1252 → tiếng Việt bị lỗi; ép UTF-8 nếu luồng cho phép.
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    # pythonw (chạy ẩn qua Task Scheduler) không có console: sys.stderr là None → chỉ ghi file
+    handlers: list[logging.Handler] = [logging.StreamHandler()] if sys.stderr is not None else []
     if to_file:
         LOG_DIR.mkdir(exist_ok=True)
         handlers.append(
