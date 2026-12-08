@@ -107,3 +107,30 @@ def test_import_legacy_reads_shared_bucket_and_keeps_archive(tmp_path):
     assert dst.exists(paths.news_raw_archive("ssi_legacy", "FPT"))
     assert set(dst.read_parquet(paths.news_processed("FPT"))["content_source"]) == {"ssi_legacy"}
     assert list(src.list("raw/ssi/")) == ["raw/ssi/FPT/FPT_historical.json", "raw/ssi/FPT/notes.txt"]  # không sửa nguồn
+
+
+def test_news_are_classified_on_normalize():
+    df = news.normalize([item(1, title="FPT: Báo cáo tài chính quý 3/2026"), item(2, title="")], "FPT", "ssi", NOW)
+    assert df["news_type"].tolist() == ["earnings", "auto"]
+    assert df["news_group"].tolist() == ["important", "auto"]
+
+
+def test_merge_classifies_old_files_without_type_columns(tmp_path):
+    st = LocalStorage(tmp_path)
+    old = news.normalize([item(1, title="FPT: Nghị quyết HĐQT", pub="01/12/2026 09:00:00")], "FPT", "ssi", None)
+    st.write_parquet(paths.news_processed("FPT"), old.drop(columns=["news_type", "news_group"]))  # tin lưu trước đây
+    news.update(["FPT"], client=FakeSsi({"FPT": [item(2, title="FPT: Thay đổi nhân sự")]}), storage=st, now=NOW)
+    out = st.read_parquet(paths.news_processed("FPT"))
+    assert out["news_type"].tolist() == ["board", "personnel"]
+
+
+def test_reclassify_rewrites_stored_news(tmp_path):
+    st = LocalStorage(tmp_path)
+    df = news.normalize(
+        [item(1, title="FPT: Đính chính BCTC quý 3"), item(2, title="FPT: Thay đổi nhân sự")], "FPT", "ssi", NOW
+    )
+    df["news_type"] = "other"  # phân loại cũ, trước khi sửa từ khoá
+    st.write_parquet(paths.news_processed("FPT"), df)
+    counts = news.reclassify(storage=st)
+    assert counts.to_dict() == {"admin": 1, "personnel": 1}
+    assert st.read_parquet(paths.news_processed("FPT"))["news_type"].tolist() == ["admin", "personnel"]

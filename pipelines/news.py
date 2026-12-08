@@ -3,11 +3,13 @@
     python -m pipelines.news import-legacy             # nhập tin cũ từ bucket chung (raw/ssi, 2019 → 05/2026)
     python -m pipelines.news update --group HOSE HNX UPCOM   # tải tin mới từ SSI (từ tin cuối đã có − 7 ngày)
     python -m pipelines.news update --ticker FPT --since 2026-01-01
+    python -m pipelines.news classify                  # phân loại lại mọi tin (sau khi sửa config/news_types.yaml)
 
 Kết quả: processed/news/{MÃ}.parquet — mỗi dòng một tin:
     news_id, ticker, title, content (chữ thuần từ HTML), source (HOSE/HNX/CafeF…), source_code,
     category, published_at (giờ VN), updated_at, url (trang gốc), pdf_url (file đính kèm đầu tiên),
-    pdf_urls (mọi file đính kèm), content_source (ssi | ssi_legacy), received_at
+    pdf_urls (mọi file đính kèm), content_source (ssi | ssi_legacy), received_at,
+    news_type, news_group (phân loại sơ bộ theo tiêu đề — pipelines/news_types.py)
 Bản gốc: raw/news/ssi/{MÃ}/{ngày tải}.json (tải mới) · raw/news/ssi_legacy/{MÃ}/archive.parquet (nhập cũ).
 
 Khử trùng: theo news_id, rồi theo (mã, tiêu đề chuẩn hoá, giờ công bố) — giữ bản cập nhật sau cùng.
@@ -30,6 +32,7 @@ import pandas as pd
 from core import calendar, paths
 from core.calendar import TZ
 from core.storage import Storage, get_storage
+from pipelines import news_types
 from sources.ssi_news import SsiNewsClient
 
 log = logging.getLogger(__name__)
@@ -53,6 +56,8 @@ COLUMNS = [
     "pdf_urls",
     "content_source",
     "received_at",
+    "news_type",
+    "news_group",
 ]
 
 _TS_DTYPE = f"datetime64[ns, {TZ.key}]"
@@ -120,7 +125,7 @@ def normalize(items: list[dict], ticker: str, content_source: str, received_at: 
             ),
         }
     )
-    df = df[df["published_at"].notna()]
+    df = news_types.annotate(df[df["published_at"].notna()])
     return df[COLUMNS].reset_index(drop=True)
 
 
@@ -142,10 +147,11 @@ def dedup(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def merge(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
+    """Gộp + khử trùng; phân loại lại toàn bộ (tin cũ có thể chưa có cột loại, hoặc từ khoá đã đổi)."""
     parts = [d for d in (old, new) if not d.empty]
     if not parts:
         return empty()
-    return dedup(pd.concat(parts, ignore_index=True))
+    return news_types.annotate(dedup(pd.concat(parts, ignore_index=True)))[COLUMNS]
 
 
 def _load(storage: Storage, ticker: str) -> pd.DataFrame:
@@ -261,6 +267,24 @@ def update(
     return rep
 
 
+# ---------- phân loại lại ----------
+def reclassify(tickers: Iterable[str] | None = None, storage: Storage | None = None) -> pd.Series:
+    """Phân loại lại tin đã lưu theo config/news_types.yaml hiện tại. Trả về số tin theo loại."""
+    storage = storage or get_storage()
+    prefix = paths.news_processed("AAA").rsplit("/", 1)[0] + "/"
+    keys = [paths.news_processed(t) for t in tickers] if tickers else sorted(storage.list(prefix))
+
+    def one(key: str) -> pd.Series:
+        df = news_types.annotate(storage.read_parquet(key))
+        storage.write_parquet(key, df[COLUMNS])
+        return df["news_type"].value_counts()
+
+    with ThreadPoolExecutor(IO_WORKERS) as pool:
+        counts = list(pool.map(one, keys))
+    log.info("Đã phân loại lại %d mã", len(keys))
+    return pd.concat(counts).groupby(level=0).sum().sort_values(ascending=False) if counts else pd.Series(dtype=int)
+
+
 def main(argv: list[str] | None = None) -> None:
     from core.config import get_settings
     from core.log import setup_logging
@@ -276,9 +300,15 @@ def main(argv: list[str] | None = None) -> None:
     upd.add_argument("--group", nargs="*", help="HOSE HNX UPCOM VN30 …")
     upd.add_argument("--ticker", nargs="*")
     upd.add_argument("--since", type=date.fromisoformat, help="Tải từ ngày này (YYYY-MM-DD)")
+    cls = sub.add_parser("classify", help="Phân loại lại tin đã lưu (sau khi sửa config/news_types.yaml)")
+    cls.add_argument("--ticker", nargs="*")
     args = ap.parse_args(argv)
 
     setup_logging(to_file=False)
+    if args.cmd == "classify":
+        counts = reclassify(args.ticker)
+        log.info("Số tin theo loại:\n%s", counts.to_string())
+        return
     if args.cmd == "import-legacy":
         s = get_settings()
         if not (s.minio_configured and s.minio_bucket):
