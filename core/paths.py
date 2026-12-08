@@ -139,6 +139,7 @@ FEATURES_MARKET = "features/market/daily.parquet"
 FEATURES_TICKERS = "features/market/tickers.parquet"  # mỗi mã một dòng ở phiên gần nhất (features/market.py)
 FEATURES_SECTORS = "features/market/sectors.parquet"
 FEATURES_FUNDAMENTAL = "features/fundamental/tickers.parquet"  # lợi nhuận/vốn/cổ phiếu (features/fundamental.py)
+FUNDAMENTAL_PIT = "features/fundamental/pit.parquet"  # BCTC quý theo ngày công bố (ml/research/fundamentals.py)
 
 
 def factors(d: date | str) -> str:

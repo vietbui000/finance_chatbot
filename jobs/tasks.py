@@ -161,6 +161,15 @@ TASKS: tuple[Task, ...] = (
         description="EPS, giá trị sổ sách/cp cho P/E, P/B so với ngành (build_market dùng)",
     ),
     Task(
+        "build_fundamental_pit",
+        "ml.research.fundamentals",
+        time(2, 0),
+        days="sat",
+        after=("build_fundamental",),
+        timeout=timedelta(minutes=30),
+        description="BCTC quý theo ngày công bố cho nghiên cứu yếu tố (features/fundamental/pit.parquet)",
+    ),
+    Task(
         "update_corporate_actions",
         "pipelines.corporate_actions",
         time(2, 0),

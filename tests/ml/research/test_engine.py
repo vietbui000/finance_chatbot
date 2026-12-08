@@ -34,10 +34,49 @@ def _panel(n: int = 60, signal: float = 0.0015, seed: int = 0) -> tuple[pd.DataF
     return pd.concat(rows, ignore_index=True), idx
 
 
+def _fund(panel: pd.DataFrame, seed: int = 3) -> pd.DataFrame:
+    """BCTC quý giả: công bố 30 ngày sau cuối quý, dùng từ phiên sau đó."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for t in sorted(panel["ticker"].unique()):
+        px = panel[panel["ticker"] == t].set_index("date")["close"]
+        for pe in pd.date_range("2010-03-31", "2016-09-30", freq="QE"):
+            pub = pe + pd.Timedelta(days=30)
+            adj = float(px[:pe].iloc[-1]) if len(px[:pe]) else np.nan
+            rows.append(
+                {
+                    "ticker": t,
+                    "ctype": "general",
+                    "year": pe.year,
+                    "quarter": pe.quarter,
+                    "period_end": pe,
+                    "published_date": pub,
+                    "known_from": DATES[DATES.searchsorted(pub, side="right")] if pub < DATES[-1] else pd.NaT,
+                    "ttm_profit": rng.normal(1e11, 5e10),
+                    "ttm_revenue": abs(rng.normal(1e12, 2e11)),
+                    "ttm_gross": abs(rng.normal(2e11, 5e10)),
+                    "equity": abs(rng.normal(1e12, 2e11)),
+                    "avg_equity": abs(rng.normal(1e12, 2e11)),
+                    "borrowings": abs(rng.normal(5e11, 2e11)),
+                    "roe_std8": abs(rng.normal(0.02, 0.01)),
+                    "sue": rng.normal(),
+                    "shares": 1e8,
+                    "mcap_pe": adj * 1e8,
+                    "adj_pe": adj,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def _sectors(panel: pd.DataFrame) -> dict[str, str]:
+    names = sorted(panel["ticker"].unique())
+    return {t: f"S{i % 2}" for i, t in enumerate(names)}
+
+
 @pytest.fixture(scope="module")
 def ctx():
     panel, idx = _panel()
-    return Ctx.from_panel(panel, idx)
+    return Ctx.from_panel(panel, idx, fund=_fund(panel), sectors=_sectors(panel))
 
 
 KW = {"start": "2012-06-01", "min_names": 30}
@@ -97,14 +136,18 @@ def test_rebalance_dates():
 @pytest.mark.parametrize("f", FACTORS, ids=lambda f: f.name)
 def test_every_factor_is_point_in_time(f):
     panel, idx = _panel(n=8)
+    fund, sectors = _fund(panel), _sectors(panel)
     panel = panel[panel["date"] < "2013-06-30"]
     sub_idx = idx[idx.index < "2013-06-30"]
 
     def build(raw: pd.DataFrame) -> pd.DataFrame:
-        c = Ctx.from_panel(raw, sub_idx[sub_idx.index <= raw["date"].max()])
+        last = raw["date"].max()
+        # BCTC chỉ gồm các quý đã biết tới ngày cuối của dữ liệu cắt — giá trị trước đó không được đổi
+        known = fund[fund["known_from"] <= last]
+        c = Ctx.from_panel(raw, sub_idx[sub_idx.index <= last], fund=known, sectors=sectors)
         return f.compute(c).stack().rename("f").rename_axis(["date", "ticker"]).reset_index()
 
-    bad = point_in_time_violations(build, panel, ["2012-09-28", "2013-03-29"])
+    bad = point_in_time_violations(build, panel, ["2012-09-28", "2012-11-02", "2013-03-29"])
     assert bad.empty, bad
 
 

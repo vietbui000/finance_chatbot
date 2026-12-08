@@ -51,6 +51,7 @@ class Factor:
     hypothesis: str
     direction: int  # +1: điểm cao → kỳ vọng lợi suất cao; −1: ngược lại
     compute: Callable[[Ctx], pd.DataFrame]  # bảng phiên × mã
+    start: str | None = None  # đầu giai đoạn nghiên cứu nếu khác RESEARCH_START (vd. BCTC chỉ có từ 2018)
 
     def __post_init__(self) -> None:
         if self.direction not in (1, -1):
@@ -68,10 +69,19 @@ class Ctx:
     close: pd.DataFrame  # NaN ở phiên không giao dịch
     value: pd.DataFrame  # 0 ở phiên không giao dịch
     index_close: pd.Series
+    fund: pd.DataFrame | None = None  # BCTC quý theo thời điểm công bố (ml/research/fundamentals.py)
+    sectors: dict[str, str] | None = None
     _cache: dict = field(default_factory=dict, repr=False)
 
     @classmethod
-    def from_panel(cls, panel: pd.DataFrame, index_close: pd.Series, cal: pd.DatetimeIndex | None = None) -> Ctx:
+    def from_panel(
+        cls,
+        panel: pd.DataFrame,
+        index_close: pd.Series,
+        cal: pd.DatetimeIndex | None = None,
+        fund: pd.DataFrame | None = None,
+        sectors: dict[str, str] | None = None,
+    ) -> Ctx:
         cal = ds.calendar(panel) if cal is None else cal
         return cls(
             panel=panel,
@@ -79,6 +89,8 @@ class Ctx:
             close=ds.wide(panel, "close", cal),
             value=ds.wide(panel, "value", cal).fillna(0.0),
             index_close=index_close.reindex(cal).ffill(),
+            fund=fund,
+            sectors=sectors,
         )
 
     @classmethod
@@ -87,7 +99,11 @@ class Ctx:
         panel = ds.load_prices(start=first, columns=["close", "value", "at_ceiling", "at_floor"])
         idx = get_storage().read_parquet(paths.index_processed(ds.INDEX), columns=["date", "close"])
         idx_close = pd.Series(idx["close"].to_numpy(float), index=pd.to_datetime(idx["date"]).dt.tz_localize(None))
-        return cls.from_panel(panel, idx_close.sort_index(), ds.calendar(panel))
+        st = get_storage()
+        fund = st.read_parquet(paths.FUNDAMENTAL_PIT) if st.exists(paths.FUNDAMENTAL_PIT) else None
+        from core import tickers
+
+        return cls.from_panel(panel, idx_close.sort_index(), ds.calendar(panel), fund, tickers.load_sectors())
 
     @property
     def px(self) -> pd.DataFrame:
@@ -102,6 +118,35 @@ class Ctx:
         if "ret" not in self._cache:
             self._cache["ret"] = (self.close / self.px.shift(1) - 1).where(self.close.notna())
         return self._cache["ret"]
+
+    def fundamental(self, col: str) -> pd.DataFrame:
+        """Giá trị BCTC `col` của quý mới nhất đã công bố tại mỗi phiên (phiên × mã)."""
+        if self.fund is None:
+            raise RuntimeError("Chưa có BCTC theo thời điểm — chạy `python -m ml.research.fundamentals`")
+        key = f"fund:{col}"
+        if key not in self._cache:
+            from ml.research.fundamentals import asof_wide
+
+            self._cache[key] = asof_wide(self.fund, col, self.cal, self.close.columns)
+        return self._cache[key]
+
+    @property
+    def mcap(self) -> pd.DataFrame:
+        """Vốn hoá mỗi phiên = vốn hoá cuối kỳ gần nhất đã biết × biến động giá điều chỉnh từ cuối kỳ."""
+        if "mcap" not in self._cache:
+            m = self.fundamental("mcap_pe") * self.px / self.fundamental("adj_pe")
+            self._cache["mcap"] = m.where(m > 0)
+        return self._cache["mcap"]
+
+    def sector_relative(self, w: pd.DataFrame) -> pd.DataFrame:
+        """Trừ trung vị ngành mỗi phiên (ngành < 3 mã có giá trị → NaN); mã không rõ ngành → NaN."""
+        sec = pd.Series({t: (self.sectors or {}).get(t) for t in w.columns})
+        out = pd.DataFrame(np.nan, index=w.index, columns=w.columns)
+        for _s, cols in sec.dropna().groupby(sec.dropna()).groups.items():
+            part = w[list(cols)]
+            med = part.median(axis=1).where(part.notna().sum(axis=1) >= 3)
+            out[list(cols)] = part.sub(med, axis=0)
+        return out
 
     def forward(self, horizon: int) -> pd.DataFrame:
         key = f"fwd{horizon}"
@@ -168,9 +213,10 @@ def run_factor(
     min_value: float = 5e9,
     min_names: int = 30,
     top_n: int = 10,
-    start: str = RESEARCH_START,
+    start: str | None = None,
     end=None,
 ) -> Result:
+    start = start or f.start or RESEARCH_START
     end = holdout_start(ctx.cal) if end is None else pd.Timestamp(end)
     score = f.compute(ctx).reindex(index=ctx.cal, columns=ctx.close.columns) * f.direction
     liquid = ctx.liquid(min_value)
