@@ -13,13 +13,14 @@ START_TEXT = f"""👋 <b>Chào bạn!</b> Mình là bot tra cứu cổ phiếu V
 Mình giúp bạn xem nhanh tình hình một mã bằng ngôn ngữ dễ hiểu — dành cho cả người mới bắt đầu.
 
 <b>Thử ngay:</b>
+• /tongquan FPT — <b>tổng quan một mã</b>: xu hướng, rủi ro quy ra tiền, tin, định giá
 • /gia FPT — giá phiên gần nhất và biểu đồ 3 tháng
 • /tin FPT — tin mới nhất, kèm link bài gốc và file PDF
 • /bctc FPT — báo cáo tài chính quý gần nhất, kèm giải thích chỉ số
 • /kythuat FPT — chỉ báo kỹ thuật, diễn giải bằng lời
 • /giaithich P/E — giải thích thuật ngữ cho người mới
 
-<b>Sắp có:</b> tổng quan một mã, \
+<b>Sắp có:</b> kiểm tra rủi ro trước khi mua, phân tích danh mục, \
 cảnh báo biến động, dự báo xác suất nhiều khung thời gian.
 
 Gõ /help để xem hướng dẫn.
@@ -27,6 +28,12 @@ Gõ /help để xem hướng dẫn.
 {wording.DISCLAIMER}"""
 
 HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
+
+<b>/tongquan &lt;mã&gt;</b> — thẻ tổng quan, ví dụ <code>/tongquan FPT</code>
+  • 🚦 Dòng tóm tắt: xu hướng (tích cực / trung tính / tiêu cực) và rủi ro (thấp / trung bình / cao)
+  • Thị trường chung và ngành, định giá, tin quan trọng gần nhất
+  • Rủi ro quy ra tiền: 10 triệu đồng trong một tháng xấu có thể còn bao nhiêu
+  • Đèn chỉ tóm tắt trạng thái, <b>không</b> phải tín hiệu mua/bán
 
 <b>/gia &lt;mã&gt;</b> — giá phiên gần nhất, ví dụ <code>/gia FPT</code>
   • Giá đóng cửa, thay đổi so với phiên trước

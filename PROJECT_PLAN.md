@@ -176,10 +176,10 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 Giai đoạn mang lại giá trị lớn nhất cho người mới, **chưa cần ML**.
 
 **Đầu việc**
-- [ ] `features/technical.py`, `features/fundamental.py`, `features/risk.py` (AR §9.6): độ biến động, tháng xấu nhất, VaR 95% 1 tháng quy ra tiền, beta, thanh khoản.
-- [ ] `features/market.py` + `ml/regime.py` bản luật cố định (AR §9.3).
-- [ ] `bot/services/overview.py`: thẻ `/tongquan` (AR §8.2) — xu hướng, thị trường, định giá, tin, rủi ro, “Người mới nên biết”. Mục dự báo hiển thị “đang phát triển”.
-- [ ] Luật “đèn giao thông” xu hướng và rủi ro — viết thành bảng luật rõ ràng, có test.
+- [ ] `features/technical.py`, `features/fundamental.py`, `features/risk.py` (AR §9.6): độ biến động, tháng xấu nhất, VaR 95% 1 tháng quy ra tiền, beta, thanh khoản. — ✅ 08/12/2026 `features/risk.py` (+ `var_backtest`); còn `fundamental.py` (định giá so với ngành).
+- [x] `features/market.py` + `ml/regime.py` bản luật cố định (AR §9.3). — ✅ 08/12/2026: task `build_market` (sau giá + chỉ số, ~1,5 phút): trạng thái thị trường (tăng/giảm/đi ngang/biến động mạnh), độ rộng (% mã trên MA50, giữ trạng thái tối đa 5 phiên cho mã không giao dịch), xếp hạng lợi suất 3 tháng của mã và ngành. 08/12/2026: GIẢM, 28% số mã trên MA50.
+- [x] `bot/services/overview.py`: thẻ `/tongquan` (AR §8.2) — xu hướng, thị trường, định giá, tin, rủi ro, “Người mới nên biết”. Mục dự báo hiển thị “đang phát triển”. — ✅ 08/12/2026: mỗi phần độc lập (thiếu dữ liệu phần nào thì bỏ phần đó), đọc các nguồn song song: 1,7–3,3 s khi chưa có cache trên MinIO; tin ưu tiên ✅ trong 30 ngày; nút giải thích thuật ngữ (+3 thuật ngữ: VaR, beta, sụt giảm từ đỉnh). Còn: định giá so với ngành, tin kèm tác động lịch sử (GĐ 8).
+- [x] Luật “đèn giao thông” xu hướng và rủi ro — viết thành bảng luật rõ ràng, có test. — ✅ `bot/services/lights.py`. Phân bố 08/12/2026 (1.003 mã còn giao dịch, thị trường giảm): xu hướng 64% tiêu cực / 18% / 18%; rủi ro 65% cao (847 mã < 5 tỷ/phiên), riêng 156 mã ≥ 5 tỷ/phiên: 31% thấp, 60% trung bình, 9% cao.
 - [ ] `/kiemtra` (AR §8.4).
 - [ ] Bảng SQLite `users`, `portfolio` + `/danhmuc`: tỉ trọng, tập trung ngành, VaR danh mục, tương quan.
 - [ ] `/thitruong` + task `send_market_summary` 17:15 cho người đăng ký.
@@ -187,7 +187,7 @@ Giai đoạn mang lại giá trị lớn nhất cho người mới, **chưa cầ
 
 **Tiêu chí hoàn thành**
 - 5 người mới (bạn bè, người thân) đọc thẻ `/tongquan` và trả lời được: *“mã này đang xu hướng gì, rủi ro cỡ nào, có tin gì quan trọng”* mà không cần hỏi thêm.
-- Rủi ro quy ra tiền kiểm chứng ngược: VaR 95% 1 tháng bị vượt khoảng 5% số tháng trong lịch sử (± sai số hợp lý).
+- Rủi ro quy ra tiền kiểm chứng ngược: VaR 95% 1 tháng bị vượt khoảng 5% số tháng trong lịch sử (± sai số hợp lý). — ✅ 08/12/2026 (`features.risk.var_backtest`, 285 mã ngẫu nhiên, 36.107 tháng): **5,43%**; mã ≥ 5 tỷ/phiên 7,96%; vượt dồn vào năm khủng hoảng (2022: 11,6%) → thẻ hiện thêm tháng xấu nhất 1 năm, glossary ghi rõ VaR không phải mức tệ nhất.
 - Không tin nhắn nào lọt từ cấm (test tự động).
 
 ---

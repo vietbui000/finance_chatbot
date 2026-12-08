@@ -21,7 +21,7 @@ from telegram.ext import (
     filters,
 )
 
-from bot.handlers import bctc, gia, giaithich, kythuat, start, tin, trangthai
+from bot.handlers import bctc, gia, giaithich, kythuat, start, tin, tongquan, trangthai
 from bot.ratelimit import RateLimiter
 from core.config import get_settings
 
@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 limiter = RateLimiter(limit=10, window=60)
 
 COMMANDS = [
+    BotCommand("tongquan", "Thẻ tổng quan: xu hướng, rủi ro, tin, định giá — ví dụ /tongquan FPT"),
     BotCommand("gia", "Giá phiên gần nhất + biểu đồ, ví dụ /gia FPT"),
     BotCommand("tin", "Tin mới nhất của một mã, ví dụ /tin FPT"),
     BotCommand("bctc", "Báo cáo tài chính quý gần nhất, ví dụ /bctc FPT"),
@@ -77,6 +78,7 @@ def build_app(token: str) -> Application:
     app.add_handler(TypeHandler(Update, _throttle), group=-1)
     app.add_handler(CommandHandler("start", start.start))
     app.add_handler(CommandHandler("help", start.help_))
+    app.add_handler(CommandHandler("tongquan", tongquan.tongquan))
     app.add_handler(CommandHandler("gia", gia.gia))
     app.add_handler(CommandHandler("tin", tin.tin))
     app.add_handler(CommandHandler("bctc", bctc.bctc))

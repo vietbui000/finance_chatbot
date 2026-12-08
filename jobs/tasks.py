@@ -78,6 +78,14 @@ TASKS: tuple[Task, ...] = (
         description="Dựng lại giá gốc + trần/sàn từ giá mới",
     ),
     Task(
+        "build_market",
+        "features.market",
+        time(15, 30),
+        after=("update_prices", "update_indices"),
+        timeout=timedelta(minutes=30),
+        description="Ảnh chụp thị trường: trạng thái, độ rộng, xếp hạng mã và ngành (cho /tongquan)",
+    ),
+    Task(
         "update_news",
         "pipelines.news",
         time(16, 0),

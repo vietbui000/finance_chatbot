@@ -317,6 +317,32 @@ TERMS: list[Term] = [
         ("average true range", "bien do dao dong thuc"),
     ),
     Term(
+        "var",
+        "Mức lỗ trong tháng xấu (VaR)",
+        TECH,
+        "Value at Risk 95% 1 tháng: trong 20 tháng thì khoảng 1 tháng giá giảm nhiều hơn mức này (tính từ 3 năm "
+        "lịch sử). VaR −15% nghĩa là 10 triệu đồng, trong một tháng xấu có thể còn khoảng 8,5 triệu. "
+        "Đây là mức thường gặp, không phải mức tệ nhất: khi thị trường sập (như 2022) thua lỗ có thể lớn hơn.",
+        ("value at risk", "muc lo", "thang xau"),
+    ),
+    Term(
+        "beta",
+        "Beta",
+        TECH,
+        "Mức cổ phiếu lên xuống so với VN-Index trong 1 năm qua. Beta 1,5: khi VN-Index giảm 10%, mã này thường "
+        "giảm khoảng 15%; beta 0,5: thường chỉ giảm khoảng 5%. Beta thấp không có nghĩa là an toàn — mã vẫn có thể "
+        "giảm vì chuyện riêng của công ty.",
+        ("he so beta",),
+    ),
+    Term(
+        "sutgiam",
+        "Sụt giảm từ đỉnh (drawdown)",
+        TECH,
+        "Giá đã giảm bao nhiêu % từ mức cao nhất trước đó xuống đáy. Sụt giảm lớn nhất 1 năm −40% nghĩa là người "
+        "mua ở đỉnh từng lỗ 40% — cần tăng 67% mới hoà vốn.",
+        ("drawdown", "max drawdown", "sut giam lon nhat"),
+    ),
+    Term(
         "hotro",
         "Hỗ trợ, kháng cự",
         TECH,
