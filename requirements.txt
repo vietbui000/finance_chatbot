@@ -19,3 +19,4 @@ Pillow==12.2.0
 rapidfuzz==3.14.5
 # GĐ7 — hạ tầng đánh giá: walk-forward, chỉ số, model baseline
 scikit-learn==1.8.0
+openpyxl==3.1.5

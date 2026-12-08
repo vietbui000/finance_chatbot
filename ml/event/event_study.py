@@ -4,7 +4,7 @@
     AR(t)      = r_mã(t) − β · r_VNINDEX(t)
     CAR[a,b]   = Σ AR(t), t từ a đến b
     CAR_z      = CAR / (σ_AR × √số phiên)          σ_AR: độ lệch chuẩn AR trong cửa sổ ước lượng
-    abn_value  = GTGD ngày 0 / TB GTGD 20 phiên trước
+    abn_value  = GTGD ngày 0 / TB GTGD 20 phiên trước (value_20)
 
 - **Ngày 0** = phiên đầu tiên thị trường phản ứng được: tin trước 14:45 của một phiên → chính phiên đó; từ 14:45, cuối
   tuần, ngày nghỉ → phiên kế tiếp. Lịch phiên lấy từ VN-Index (ngày nghỉ thật), không từ config/holidays.yaml.
@@ -163,6 +163,7 @@ def study(events: pd.DataFrame, mkt: Market, windows: tuple[tuple[int, int], ...
         prev = (S_v[ii, jj] - S_v[np.clip(ii - VALUE_LOOKBACK, 0, T), jj]) / VALUE_LOOKBACK
         with np.errstate(divide="ignore", invalid="ignore"):
             ev["abn_value"] = np.where(ok & (ii >= VALUE_LOOKBACK) & (prev > 0), v[ii, jj] / prev, np.nan)
+        ev["value_20"] = np.where(ok & (ii >= VALUE_LOOKBACK), prev, np.nan)  # GTGD TB 20 phiên trước ngày 0
     if mkt.limit is not None:
         S_l = _cum(mkt.limit.to_numpy(float))
         a, b = TRUNCATE_WINDOW
