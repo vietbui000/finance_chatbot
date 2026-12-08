@@ -27,7 +27,7 @@ import argparse
 import logging
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -114,6 +114,19 @@ def candidates(news: pd.DataFrame, since: date, skip_types: Iterable[str] = SKIP
         & ~news["news_type"].isin(skip)
     )
     return news.loc[m]
+
+
+def wants_pdf(row: Mapping, since: date | None = None, skip_types: Iterable[str] = SKIP_TYPES) -> bool:
+    """Bản một-tin của `candidates` (dùng trong phiên): tin quan trọng có PDF, không thuộc `skip_types`."""
+    url = row.get("pdf_url")
+    if row.get("news_group") != "important" or not isinstance(url, str) or not url.strip():
+        return False
+    if row.get("news_type") in set(skip_types):
+        return False
+    if since is not None:
+        ts = row.get("published_at")
+        return ts is not None and not pd.isna(ts) and pd.Timestamp(ts) >= pd.Timestamp(since, tz=TZ)
+    return True
 
 
 def pending(cands: pd.DataFrame, done: pd.DataFrame) -> pd.DataFrame:
@@ -287,7 +300,7 @@ def run(
                         rec |= job.result()
                     rec["processed_at"] = fixed_now or calendar.now()
                     results.append(rec)
-                _save(results, tables, storage)
+                save_results(results, storage, tables)
                 for r in results:
                     rep.statuses[r["status"]] += 1
                     rep.pages += int(r.get("pages_read") or 0)
@@ -301,11 +314,19 @@ def run(
     return rep
 
 
-def _save(results: list[dict], tables: dict[str, pd.DataFrame], storage: Storage) -> None:
-    """Gộp kết quả mới vào bảng từng mã (cộng dồn số lần thử) rồi ghi lại."""
+def save_results(results: list[dict], storage: Storage, tables: dict[str, pd.DataFrame] | None = None) -> None:
+    """Gộp kết quả mới vào bảng từng mã (cộng dồn số lần thử) rồi ghi lại.
+
+    `tables`: bảng đã đọc sẵn theo mã (chạy hàng loạt); thiếu mã nào thì đọc từ storage. Được cập nhật tại chỗ.
+    """
+    if not results:
+        return
+    tables = {} if tables is None else tables
     new = pd.DataFrame(results)
     for t, part in new.groupby("ticker", sort=False):
-        old = tables.get(t, empty())
+        if t not in tables:
+            tables[t] = load(t, storage)
+        old = tables[t]
         prev = old.set_index("news_id")["attempts"] if not old.empty else pd.Series(dtype="int64")
         part = part.copy()
         part["attempts"] = part["news_id"].map(prev).fillna(0).astype("int64") + 1
