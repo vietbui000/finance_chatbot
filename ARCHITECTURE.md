@@ -164,7 +164,7 @@ ml/
     research_log.py # nhật ký mọi lần chạy → reports/research/log.parquet
     dataset.py     # panel giá toàn thị trường, lợi suất tương lai/quá khứ theo lịch phiên, universe thanh khoản
     calibration.py · registry.py
-  research/        # nghiên cứu yếu tố: phân nhóm, báo cáo (mục 9.2)
+  research/        # nghiên cứu yếu tố (mục 9.2): engine.py (chạy + tiêu chí + báo cáo), factors.py (giả thuyết), __main__ (CLI)
   regime.py        # trạng thái thị trường (mục 9.3)
   forecast/        # dự báo đa khung thời gian (mục 9.4)
     horizons.py    # định nghĩa 1 phiên / 1 tuần / 1 tháng

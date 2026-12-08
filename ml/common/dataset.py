@@ -181,34 +181,35 @@ def calendar(panel: pd.DataFrame | None = None, storage=None) -> pd.DatetimeInde
     return pd.DatetimeIndex(pd.to_datetime(panel["date"]).unique()).sort_values()
 
 
-def _wide(panel: pd.DataFrame, col: str, cal: pd.DatetimeIndex) -> pd.DataFrame:
+def wide(panel: pd.DataFrame, col: str, cal: pd.DatetimeIndex) -> pd.DataFrame:
+    """Bảng rộng phiên × mã theo lịch `cal`; phiên mã không giao dịch → NaN."""
     p = panel[["date", "ticker", col]].assign(ticker=panel["ticker"].astype(str))
     w = p.pivot(index="date", columns="ticker", values=col)
     return w.reindex(cal).astype(float)
 
 
-def _long(wide: pd.DataFrame, panel: pd.DataFrame) -> pd.Series:
+def _long(w: pd.DataFrame, panel: pd.DataFrame) -> pd.Series:
     """Đưa bảng rộng (date × ticker) về đúng thứ tự dòng của `panel`; ngày ngoài lịch → NaN."""
-    r = wide.index.get_indexer(pd.to_datetime(panel["date"]))
-    c = wide.columns.get_indexer(panel["ticker"].astype(str))
-    vals = wide.to_numpy()[np.maximum(r, 0), np.maximum(c, 0)]
+    r = w.index.get_indexer(pd.to_datetime(panel["date"]))
+    c = w.columns.get_indexer(panel["ticker"].astype(str))
+    vals = w.to_numpy()[np.maximum(r, 0), np.maximum(c, 0)]
     return pd.Series(np.where((r >= 0) & (c >= 0), vals, np.nan), index=panel.index)
 
 
 def forward_returns(panel: pd.DataFrame, horizon: int, cal: pd.DatetimeIndex | None = None) -> pd.Series:
     """Lợi suất từ đóng cửa phiên t tới đóng cửa phiên t + `horizon` **theo lịch thị trường**.
-    Phiên đích mã không giao dịch → dùng giá gần nhất trước đó (tối đa FFILL_LIMIT phiên); mã ngừng giao dịch lâu
-    hơn → NaN (lưu ý: mẫu này bị bỏ khỏi nhãn — backtest xử lý riêng bằng bán ở giá cuối)."""
+    Phiên đích mã không giao dịch → dùng giá gần nhất trong kỳ hạn: mã ngừng giao dịch / huỷ niêm yết giữa kỳ coi như
+    bán ở giá cuối. Không bỏ các mẫu này — bỏ đi là chọn lọc theo kết cục (mã sắp huỷ thường đang giảm mạnh)."""
     cal = calendar(panel) if cal is None else cal
-    close = _wide(panel, "close", cal)
-    fwd = close.ffill(limit=FFILL_LIMIT).shift(-horizon) / close - 1
+    close = wide(panel, "close", cal)
+    fwd = close.ffill(limit=max(FFILL_LIMIT, horizon)).shift(-horizon) / close - 1
     return _long(fwd, panel).rename(f"fwd_{horizon}")
 
 
 def past_returns(panel: pd.DataFrame, n: int, skip: int = 0, cal: pd.DatetimeIndex | None = None) -> pd.Series:
     """Lợi suất từ phiên t − n tới t − `skip` theo lịch thị trường (vd. momentum 12-1: n=252, skip=21)."""
     cal = calendar(panel) if cal is None else cal
-    close = _wide(panel, "close", cal).ffill(limit=FFILL_LIMIT)
+    close = wide(panel, "close", cal).ffill(limit=FFILL_LIMIT)
     past = close.shift(skip) / close.shift(n) - 1
     return _long(past, panel).rename(f"ret_{n}_{skip}")
 
@@ -219,7 +220,7 @@ def liquid(
     """GTGD trung bình `window` phiên lịch tới phiên t (phiên không giao dịch tính là 0) ≥ `min_value` đồng.
     Universe dự báo (AR §9.4): > 5 tỷ/phiên. Chưa lọc mã bị cảnh báo/kiểm soát (chưa có dữ liệu)."""
     cal = calendar(panel) if cal is None else cal
-    val = _wide(panel, "value", cal).fillna(0.0)
+    val = wide(panel, "value", cal).fillna(0.0)
     avg = val.rolling(window, min_periods=window).mean()
     return pd.Series(_long(avg, panel).to_numpy() >= min_value, index=panel.index, name="liquid")
 

@@ -71,7 +71,7 @@ def test_forward_and_past_returns_follow_market_calendar(panel):
     assert fb.iloc[9] == pytest.approx(0.0)
     assert fb.iloc[8] == pytest.approx(1 / 108)  # phiên 8 (108) → phiên 10 nghỉ → giá phiên 9 (109)
     ccc = panel["ticker"] == "CCC"
-    assert f[ccc].iloc[-1:].isna().all() or f[ccc].iloc[-1] == pytest.approx(0.0)
+    assert np.allclose(f[ccc], 0.0)  # huỷ niêm yết giữa kỳ → bán ở giá cuối, không bỏ mẫu
     p = ds.past_returns(panel, 5, skip=1, cal=cal)
     assert np.allclose(p[aaa].iloc[5:], 1.01**4 - 1)
     assert p[aaa].iloc[:5].isna().all()
