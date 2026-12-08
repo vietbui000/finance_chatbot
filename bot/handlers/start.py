@@ -49,6 +49,8 @@ HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
 <b>/danhmuc</b> — danh mục tự nhập, ví dụ <code>/danhmuc FPT 1000 VCB 500</code>
   • Tỉ trọng theo mã/ngành, mức lỗ trong một tháng xấu quy ra tiền, tương quan giữa các mã
   • Bot chỉ lưu mã + khối lượng bạn gõ; <code>/danhmuc xoa FPT</code> để bỏ mã
+  • <code>/danhmuc phanbo</code> hoặc <code>/danhmuc phanbo FPT VCB HPG MWG 200tr</code>: chia tỉ trọng \
+theo rủi ro (chia đều / theo dao động / cân bằng rủi ro) kèm mức lỗ tháng xấu của từng cách
 
 <b>/xoadulieu</b> — xoá mọi dữ liệu bot lưu về bạn (danh mục, đăng ký, cài đặt)
 
