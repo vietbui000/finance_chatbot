@@ -65,9 +65,19 @@ def financials_raw(ticker: str, d: date | str) -> str:
     return f"raw/financials/{_ticker(ticker)}/{_d(d)}.json.gz"
 
 
+def corporate_actions_raw(ticker: str, d: date | str) -> str:
+    """Phản hồi gốc (danh sách sự kiện + chi tiết đợt quyền mua), chỉ ghi khi nội dung đổi."""
+    return f"raw/corporate_actions/{_ticker(ticker)}/{_d(d)}.json.gz"
+
+
 # ---------- processed ----------
 def price_processed(ticker: str) -> str:
     return f"processed/prices/{_ticker(ticker)}.parquet"
+
+
+def price_unadjusted(ticker: str) -> str:
+    """Giá gốc (chưa điều chỉnh) dựng lại từ giá điều chỉnh + sự kiện quyền, kèm cờ trần/sàn."""
+    return f"processed/prices_unadjusted/{_ticker(ticker)}.parquet"
 
 
 def index_processed(index: str) -> str:
@@ -134,6 +144,11 @@ def model_latest(model_name: str) -> str:
 
 def research_report(factor: str, version: str) -> str:
     return f"reports/research/{_safe(factor)}/{_safe(version)}.md"
+
+
+def data_quality_report(d: date | str, ext: str = "parquet") -> str:
+    """Báo cáo chất lượng dữ liệu giá của một ngày chạy: `parquet` (mỗi mã một dòng) hoặc `md`."""
+    return f"reports/data_quality/{_d(d)}.{_safe(ext)}"
 
 
 def model_report(model_name: str, version: str) -> str:

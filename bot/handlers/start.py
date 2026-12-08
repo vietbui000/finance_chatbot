@@ -16,8 +16,10 @@ Mình giúp bạn xem nhanh tình hình một mã bằng ngôn ngữ dễ hiểu
 • /gia FPT — giá phiên gần nhất và biểu đồ 3 tháng
 • /tin FPT — tin mới nhất, kèm link bài gốc và file PDF
 • /bctc FPT — báo cáo tài chính quý gần nhất, kèm giải thích chỉ số
+• /kythuat FPT — chỉ báo kỹ thuật, diễn giải bằng lời
+• /giaithich P/E — giải thích thuật ngữ cho người mới
 
-<b>Sắp có:</b> tổng quan một mã, chỉ báo kỹ thuật, \
+<b>Sắp có:</b> tổng quan một mã, \
 cảnh báo biến động, dự báo xác suất nhiều khung thời gian.
 
 Gõ /help để xem hướng dẫn.
@@ -41,6 +43,15 @@ HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
   • Doanh thu, lợi nhuận 4 quý gần nhất, so với cùng kỳ năm trước
   • Tổng tài sản, nợ phải trả, vốn chủ sở hữu
   • ROE, biên lợi nhuận, P/E, P/B… kèm cách hiểu từng chỉ số
+
+<b>/kythuat &lt;mã&gt;</b> — chỉ báo kỹ thuật, ví dụ <code>/kythuat FPT</code>
+  • Xu hướng theo đường trung bình MA20, MA50, MA200
+  • RSI, MACD, dải Bollinger — diễn giải bằng lời
+  • Mức dao động mỗi phiên quy ra tiền, thanh khoản
+
+<b>/giaithich &lt;thuật ngữ&gt;</b> — ví dụ <code>/giaithich RSI</code>, <code>/giaithich gia tran</code>
+  • Gõ /giaithich để xem toàn bộ danh sách
+  • Nút 📖 dưới tin nhắn /bctc, /kythuat giải thích các thuật ngữ trong tin
 
 <b>Giải thích nhanh</b>
 • <b>Giá đã điều chỉnh</b>: khi công ty chia cổ tức hoặc tách cổ phiếu, giá quá khứ \

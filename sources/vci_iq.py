@@ -15,9 +15,19 @@ Lưu ý (kiểm tra 07/12/2026):
 - Bộ chỉ tiêu khác nhau theo loại doanh nghiệp (thường, ngân hàng, chứng khoán, bảo hiểm);
   mã chỉ tiêu không dùng được trả về 0.
 - Mã không tồn tại → `data: null`; quỹ/ETF → danh sách rỗng.
+
+Sự kiện quyền (kiểm tra 07/12/2026):
+- GET events?ticker=&fromDate=YYYYMMDD&toDate=YYYYMMDD&eventCode=DIV,ISS&page=&size=
+  → phân trang kiểu Spring (`content`, `last`); lịch sử từ ~2007. Có cả sự kiện có
+  ngày GDKHQ trong tương lai.
+- Danh sách không có giá phát hành quyền mua; GET events/{id} có `issueVolumn`,
+  `totalValue` (→ giá = totalValue / issueVolumn) và `issueMethodCode`.
+- Gọi dồn dập (~100 request liên tục) bị chặn IP hàng chục phút → giữ ≥ 1 giây/request.
 """
 
 from __future__ import annotations
+
+from datetime import date
 
 import httpx
 
@@ -25,6 +35,8 @@ from sources.http import ApiClient, ApiError
 from sources.vci import HEADERS
 
 BASE_URL = "https://iq.vietcap.com.vn/api/iq-insight-service/v1/"
+EVENTS_START = date(2000, 1, 1)
+EVENTS_PAGE_SIZE = 100
 SECTIONS = ("BALANCE_SHEET", "INCOME_STATEMENT", "CASH_FLOW", "NOTE")
 
 
@@ -89,3 +101,35 @@ class VciIqClient(ApiClient):
             if section not in statements:
                 statements[section] = self.statement(symbol, section)
         return {"statements": statements, "metrics": self.metrics(symbol), "ratios": self.ratios(symbol)}
+
+    def events(
+        self,
+        symbol: str,
+        codes: tuple[str, ...] = ("DIV", "ISS"),
+        start: date = EVENTS_START,
+        end: date | None = None,
+    ) -> list[dict]:
+        """Mọi sự kiện của một mã (đủ các trang). `codes`: DIV (cổ tức tiền), ISS (phát hành)..."""
+        end = end or date(date.today().year + 2, 12, 31)
+        out: list[dict] = []
+        page = 0
+        while True:
+            data = self._data(
+                "events",
+                ticker=symbol,
+                fromDate=start.strftime("%Y%m%d"),
+                toDate=end.strftime("%Y%m%d"),
+                eventCode=",".join(codes),
+                page=str(page),
+                size=str(EVENTS_PAGE_SIZE),
+            )
+            if not isinstance(data, dict):
+                return out
+            out += data.get("content") or []
+            if data.get("last", True) or not data.get("content"):
+                return out
+            page += 1
+
+    def event_detail(self, event_id: str) -> dict | None:
+        data = self._data(f"events/{event_id}")
+        return data if isinstance(data, dict) else None

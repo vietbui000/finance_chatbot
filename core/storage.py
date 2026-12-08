@@ -14,7 +14,10 @@ import io
 import json
 import os
 import tempfile
+import threading
+import time
 from abc import ABC, abstractmethod
+from collections import OrderedDict
 from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
@@ -167,6 +170,94 @@ class MinioStorage(Storage):
         return {o.object_name[len(self.prefix) :]: o.size for o in objs}
 
 
+class CachedStorage(Storage):
+    """Nhớ tạm kết quả đọc trong RAM (ARCHITECTURE §8.5) — dành cho bot, chỉ đọc là chính.
+
+    * `read_bytes`, `exists` được nhớ `ttl` giây (mặc định 10 phút: dữ liệu chỉ đổi khi
+      pipeline chạy); `list`, `sizes` luôn hỏi kho gốc.
+    * Tổng dung lượng giới hạn `max_bytes`; vượt thì bỏ mục ít dùng gần đây nhất.
+    * Ghi/xoá qua lớp này đi thẳng xuống kho gốc và xoá mục tương ứng khỏi bộ nhớ.
+    """
+
+    def __init__(self, inner: Storage, ttl: float = 600, max_bytes: int = 256 * 1024 * 1024) -> None:
+        self.inner = inner
+        self.ttl = ttl
+        self.max_bytes = max_bytes
+        self._data: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
+        self._exists: dict[str, tuple[float, bool]] = {}
+        self._size = 0
+        self._lock = threading.Lock()
+        self.hits = 0
+        self.misses = 0
+
+    def _fresh(self, t: float) -> bool:
+        return time.monotonic() - t < self.ttl
+
+    def read_bytes(self, key: str) -> bytes:
+        with self._lock:
+            hit = self._data.get(key)
+            if hit and self._fresh(hit[0]):
+                self._data.move_to_end(key)
+                self.hits += 1
+                return hit[1]
+            self.misses += 1
+        data = self.inner.read_bytes(key)
+        if len(data) <= self.max_bytes:
+            with self._lock:
+                self._drop(key)
+                self._data[key] = (time.monotonic(), data)
+                self._size += len(data)
+                self._exists[key] = (time.monotonic(), True)
+                while self._size > self.max_bytes:
+                    _, (_, old) = self._data.popitem(last=False)
+                    self._size -= len(old)
+        return data
+
+    def _drop(self, key: str) -> None:
+        old = self._data.pop(key, None)
+        if old is not None:
+            self._size -= len(old[1])
+
+    def exists(self, key: str) -> bool:
+        with self._lock:
+            hit = self._exists.get(key)
+            if hit and self._fresh(hit[0]):
+                return hit[1]
+        ok = self.inner.exists(key)
+        with self._lock:
+            self._exists[key] = (time.monotonic(), ok)
+        return ok
+
+    def write_bytes(self, key: str, data: bytes) -> None:
+        self.inner.write_bytes(key, data)
+        self.invalidate(key)
+
+    def delete(self, key: str) -> None:
+        self.inner.delete(key)
+        self.invalidate(key)
+
+    def list(self, prefix: str = "") -> Iterator[str]:
+        return self.inner.list(prefix)
+
+    def sizes(self, prefix: str = "") -> dict[str, int]:
+        return self.inner.sizes(prefix)
+
+    def invalidate(self, key: str | None = None) -> None:
+        """Quên một key, hoặc tất cả khi `key` là None."""
+        with self._lock:
+            if key is None:
+                self._data.clear()
+                self._exists.clear()
+                self._size = 0
+            else:
+                self._drop(key)
+                self._exists.pop(key, None)
+
+    @property
+    def cached_bytes(self) -> int:
+        return self._size
+
+
 def minio_client(settings: Settings | None = None) -> Minio:
     from minio import Minio
 
@@ -197,3 +288,9 @@ def get_storage() -> Storage:
     if s.storage_backend == "minio":
         return MinioStorage(minio_client(s), s.minio_bucket, s.minio_prefix)
     return LocalStorage(s.data_dir)
+
+
+@lru_cache(maxsize=1)
+def get_cached_storage() -> CachedStorage:
+    """Kho có nhớ tạm trong RAM — cho bot (đọc nhiều, không ghi). Pipeline dùng `get_storage()`."""
+    return CachedStorage(get_storage())

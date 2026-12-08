@@ -272,8 +272,7 @@ def validate(frames: dict[tuple[str, str], pd.DataFrame]) -> list[str]:
             est = int(inc["published_estimated"].sum())
             if est:
                 issues.append(f"{est} kỳ ({period}) không có ngày công bố — đã ước tính theo hạn luật định")
-    if frames.get(("income_statement", "quarter")) is None or frames[("income_statement", "quarter")].empty:
-        issues.append("không có BCTC quý")
+    # Không có BCTC quý không phải lỗi: nhiều công ty UPCOM chỉ phải công bố BCTC năm.
     return issues
 
 
@@ -284,10 +283,13 @@ def known_at(df: pd.DataFrame, as_of: date | datetime) -> pd.DataFrame:
 
 def latest_label(frames: dict[tuple[str, str], pd.DataFrame]) -> str:
     q = frames.get(("income_statement", "quarter"))
-    if q is None or q.empty:
-        return "—"
-    last = q.iloc[-1]
-    return f"Q{int(last['quarter'])}/{int(last['year'])}"
+    if q is not None and not q.empty:
+        last = q.iloc[-1]
+        return f"Q{int(last['quarter'])}/{int(last['year'])}"
+    y = frames.get(("income_statement", "year"))
+    if y is not None and not y.empty:
+        return f"Năm {int(y.iloc[-1]['year'])}"
+    return "—"
 
 
 # ---------- lưu trữ ----------

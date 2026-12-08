@@ -14,8 +14,8 @@ Bot Telegram giúp nhà đầu tư — **đặc biệt là người mới** — 
 | `/gia FPT` | Giá (trong phiên khi có), biểu đồ nến | M1 → M3 |
 | `/tin FPT` | Tin mới nhất kèm nhãn độ tin cậy (✅ chính thức / 🟢 có tài liệu / ⚪ chưa xác minh) và link PDF gốc | M1 |
 | `/bctc FPT` | Doanh thu, lợi nhuận 4 quý gần nhất, bảng cân đối, ROE, P/E, P/B… kèm cách hiểu từng chỉ số | M1 |
-| `/kythuat FPT` | Chỉ báo kỹ thuật, diễn giải bằng lời | M1 |
-| `/giaithich P/E` | Giải thích thuật ngữ | M1 |
+| `/kythuat FPT` | Xu hướng theo MA20/50/200, RSI, MACD, Bollinger, mức dao động quy ra tiền — diễn giải bằng lời | M1 |
+| `/giaithich P/E` | Giải thích 57 thuật ngữ (gõ không dấu được); nút 📖 dưới `/bctc`, `/kythuat` | M1 |
 | **`/tongquan FPT`** | **Lệnh chủ lực:** xu hướng, thị trường, dự báo, định giá, tin, rủi ro quy ra tiền, “Người mới nên biết” | M2 → M4 |
 | `/thitruong` | Trạng thái thị trường, độ rộng, ngành mạnh/yếu, khối ngoại | M2 |
 | `/kiemtra FPT` | Kiểm tra rủi ro: thanh khoản, cảnh báo, biến động, sự kiện sắp tới | M2 |
@@ -145,6 +145,10 @@ python -m pipelines.news update --group HOSE HNX UPCOM   # tải tin mới từ 
 python -m pipelines.news classify                 # phân loại lại mọi tin sau khi sửa config/news_types.yaml
 python -m pipelines.news_pdf --all               # tải & đọc PDF, chấm độ tin cậy
 python -m pipelines.financials --group VN30       # BCTC năm + quý + chỉ số (từ 2018); bỏ qua mã không đổi
+python -m pipelines.corporate_actions --group VN30          # sự kiện quyền + dựng lại giá gốc, cờ trần/sàn
+python -m pipelines.corporate_actions --group VN30 --rebuild-only  # chỉ dựng lại giá gốc (sau khi cập nhật giá)
+python -m pipelines.corporate_actions --group HOSE HNX UPCOM --resume  # chạy tiếp lượt bị dừng (Ctrl+C, tắt máy)
+python -m scripts.data_quality_report --show 30   # báo cáo chất lượng giá → reports/data_quality/
 
 pytest                                           # kiểm thử
 ```

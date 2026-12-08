@@ -12,6 +12,7 @@ from telegram.ext import ContextTypes
 from bot import formatting as f
 from bot import wording
 from bot.handlers.gia import not_found_text
+from bot.handlers.giaithich import explain_button
 from bot.services import financials, market
 
 log = logging.getLogger(__name__)
@@ -54,11 +55,17 @@ def bctc_text(s: financials.FinancialSnapshot) -> str:
     published = f.day(s.published) + (" — ước tính" if s.published_estimated else "")
     lines = [
         f"📊 <b>{s.ticker}</b> · Báo cáo tài chính" + (f" · {kind}" if kind else ""),
-        f"Quý gần nhất: <b>{s.label}</b> (công bố {published})",
-        "",
-        "<b>Kết quả từng quý</b> (% so với cùng quý năm trước)",
+        f"{'Năm' if s.annual else 'Quý'} gần nhất: <b>{s.label}</b> (công bố {published})",
     ]
-    for q in s.quarters:
+    if s.annual:
+        lines.append("<i>Công ty chỉ công bố BCTC năm, không có BCTC quý.</i>")
+    lines += [
+        "",
+        "<b>Kết quả từng năm</b> (% so với năm trước)"
+        if s.annual
+        else "<b>Kết quả từng quý</b> (% so với cùng quý năm trước)",
+    ]
+    for q in s.periods:
         lines.append(f"• <b>{q.label}</b>")
         lines.append(f"  {rev_label}: {_money(q.revenue)}{_growth(q.revenue_yoy)}")
         lines.append(f"  Lợi nhuận: {_money(q.profit)}{_growth(q.profit_yoy)}")
@@ -74,7 +81,7 @@ def bctc_text(s: financials.FinancialSnapshot) -> str:
     if s.total_assets is not None:
         lines += [
             "",
-            f"<b>Bảng cân đối</b> (cuối {s.label})",
+            f"<b>Bảng cân đối</b> (cuối {s.label.replace('Năm', 'năm')})",
             f"Tổng tài sản: {_money(s.total_assets)}",
             f"Nợ phải trả: {_money(s.liabilities)}",
             f"Vốn chủ sở hữu: {_money(s.equity)}",
@@ -95,7 +102,8 @@ def bctc_text(s: financials.FinancialSnapshot) -> str:
     if s.pb is not None:
         ratio_lines.append(f"P/B: <b>{f.number(s.pb, 2)}</b> — giá trị công ty so với vốn chủ sở hữu")
     if ratio_lines:
-        lines += ["", "<b>Chỉ số</b> (tính trên 4 quý gần nhất)", *ratio_lines]
+        basis = "năm gần nhất" if s.annual else "4 quý gần nhất"
+        lines += ["", f"<b>Chỉ số</b> (tính trên {basis})", *ratio_lines]
         if s.price is not None and (s.pe is not None or s.pb is not None):
             when = f" ngày {f.day(s.price_date)}" if s.price_date else ""
             lines.append(f"<i>P/E, P/B theo giá {f.price(s.price)} đ{when}.</i>")
@@ -106,6 +114,27 @@ def bctc_text(s: financials.FinancialSnapshot) -> str:
         wording.DISCLAIMER,
     ]
     return "\n".join(lines)
+
+
+RATIO_TERMS = {
+    "roe": "roe",
+    "roa": "roa",
+    "gross_margin": "biengop",
+    "net_margin": "bienrong",
+    "nim": "nim",
+    "npl": "noxau",
+    "casa": "casa",
+    "debt_to_equity": "no_vcsh",
+}
+
+
+def bctc_terms(s: financials.FinancialSnapshot) -> list[str]:
+    """Thuật ngữ xuất hiện trong tin nhắn — cho nút “Giải thích”."""
+    keys = [RATIO_TERMS[k] for k in RATIO_TEXT if k in s.ratios]
+    keys += [k for k, v in (("pe", s.pe), ("pb", s.pb)) if v is not None]
+    if not s.annual:
+        keys.append("ttm")
+    return keys
 
 
 def _latest_price(ticker: str) -> tuple[float | None, object]:
@@ -140,5 +169,5 @@ async def bctc(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             parse_mode=ParseMode.HTML,
         )
         return
-    await msg.reply_text(bctc_text(snap), parse_mode=ParseMode.HTML)
+    await msg.reply_text(bctc_text(snap), parse_mode=ParseMode.HTML, reply_markup=explain_button(bctc_terms(snap)))
     log.info("bctc user=%s ticker=%s", update.effective_user.id if update.effective_user else "?", ticker)
