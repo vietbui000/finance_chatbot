@@ -3,8 +3,9 @@
 Đọc cột `score_v0`, `score_rank` mà task `build_market` đã tính sẵn trong features/market/tickers.parquet.
 Mỗi mã kèm rủi ro (dao động, khoảng cách tới đỉnh 52 tuần, dấu hiệu thống kê) — ARCHITECTURE §9.5.
 
-Bằng chứng lấy từ báo cáo kiểm chứng 08/12/2026 (`reports/research/ranking_v0/20261208-205841.md`), dữ liệu
-trước holdout. Khi chạy lại `python -m ml.ranking evaluate`, cập nhật số ở EVIDENCE.
+Bằng chứng lấy từ báo cáo kiểm chứng 08/12/2026 (`reports/research/ranking_v0/20261208-205841.md`, dữ liệu
+trước holdout) và holdout (`reports/research/ranking_v0_holdout/20261208-212505.md`). Khi chạy lại
+`python -m ml.ranking evaluate`, cập nhật số ở EVIDENCE.
 """
 
 from __future__ import annotations
@@ -33,6 +34,11 @@ class Evidence:
     max_drawdown: float = -28.7
     weekly_annual: float = 7.3  # đổi mỗi tuần: phí ăn mất phần lớn
     years_beat_vnindex: str = "10/14"
+    # holdout (6 tháng khoá, mở một lần 08/12/2026: reports/research/ranking_v0_holdout/20261208-212505.md)
+    holdout_period: str = "7–12/2026"
+    holdout_top: float = 2.9  # tổng lợi suất, top 10 giữ 21 phiên, sau phí
+    holdout_equal: float = -6.9
+    holdout_vnindex: float = -12.0
 
 
 EVIDENCE = Evidence()

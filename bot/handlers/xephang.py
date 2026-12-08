@@ -45,7 +45,10 @@ def evidence_text(e: RK.Evidence = RK.EVIDENCE) -> str:
         f"theo bảng mới → <b>{f.pct(e.top_annual, 1)}/năm</b>; VN-Index {f.pct(e.vnindex_annual, 1)}/năm, "
         f"chia đều mọi mã {f.pct(e.equal_annual, 1)}/năm. Hơn VN-Index {e.years_beat_vnindex} năm. "
         f"Năm tệ nhất {e.worst_year}: {_pct(e.worst_year_return, 0)}%; có lúc sụt {_pct(e.max_drawdown, 0)}% "
-        f"từ đỉnh. Đổi danh sách mỗi tuần chỉ còn {f.pct(e.weekly_annual, 1)}/năm vì phí giao dịch."
+        f"từ đỉnh. Đổi danh sách mỗi tuần chỉ còn {f.pct(e.weekly_annual, 1)}/năm vì phí giao dịch.\n"
+        f"🔒 Thử trên {e.holdout_period} (dữ liệu để riêng, không dùng khi xây công thức): top 10 "
+        f"{f.pct(e.holdout_top, 1)}, chia đều {f.pct(e.holdout_equal, 1)}, VN-Index {f.pct(e.holdout_vnindex, 1)} — "
+        "giai đoạn thị trường giảm, quá ngắn để kết luận."
     )
 
 

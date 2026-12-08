@@ -76,7 +76,7 @@ def test_texts_are_clean(store):
         text = xephang.ranking_text(RK.build(q, storage=store))
         assert wording.check(text) == [] and len(text) < 4096
         assert "Xếp hạng thử nghiệm" in text and "không</b> phải dự báo" in text
-        assert "+15,7%/năm" in text and "&#x27;" not in text
+        assert "+15,7%/năm" in text and "top 10 +2,9%" in text and "&#x27;" not in text
     r = RK.build("ngân hàng", storage=store)
     assert "(hạng 5 toàn bảng)" in xephang.ranking_text(r)
     assert "/xephang Ngân hàng" in xephang.candidates_text("x", RK.build("thủy sản", storage=store))
