@@ -90,6 +90,14 @@ TASKS: tuple[Task, ...] = (
         description="Ảnh chụp thị trường: trạng thái, độ rộng, xếp hạng mã và ngành (cho /tongquan)",
     ),
     Task(
+        "build_panel",
+        "ml.common.dataset",
+        time(15, 30),
+        after=("update_prices", "rebuild_unadjusted"),
+        timeout=timedelta(minutes=30),
+        description="Gộp giá mọi mã thành một bảng cho nghiên cứu/model (processed/panel/prices.parquet)",
+    ),
+    Task(
         "send_market_summary",
         "bot.broadcast",
         time(17, 15),
@@ -151,6 +159,15 @@ TASKS: tuple[Task, ...] = (
         after=("update_financials",),
         timeout=timedelta(minutes=30),
         description="EPS, giá trị sổ sách/cp cho P/E, P/B so với ngành (build_market dùng)",
+    ),
+    Task(
+        "build_fundamental_pit",
+        "ml.research.fundamentals",
+        time(2, 0),
+        days="sat",
+        after=("build_fundamental",),
+        timeout=timedelta(minutes=30),
+        description="BCTC quý theo ngày công bố cho nghiên cứu yếu tố (features/fundamental/pit.parquet)",
     ),
     Task(
         "update_corporate_actions",

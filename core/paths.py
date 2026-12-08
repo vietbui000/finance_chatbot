@@ -126,6 +126,10 @@ def financials_state(ticker: str) -> str:
 SYMBOLS = "processed/reference/symbols.parquet"  # mọi cổ phiếu, kể cả đã huỷ niêm yết
 
 
+PANEL_PRICES = "processed/panel/prices.parquet"  # giá mọi mã gộp một bảng dọc (ml/common/dataset.py)
+PANEL_META = "processed/panel/prices.json"  # phiên bản panel — để bản sao trên máy biết khi nào tải lại
+
+
 # ---------- features ----------
 def features_daily(ticker: str) -> str:
     return f"features/daily/{_ticker(ticker)}.parquet"
@@ -135,6 +139,7 @@ FEATURES_MARKET = "features/market/daily.parquet"
 FEATURES_TICKERS = "features/market/tickers.parquet"  # mỗi mã một dòng ở phiên gần nhất (features/market.py)
 FEATURES_SECTORS = "features/market/sectors.parquet"
 FEATURES_FUNDAMENTAL = "features/fundamental/tickers.parquet"  # lợi nhuận/vốn/cổ phiếu (features/fundamental.py)
+FUNDAMENTAL_PIT = "features/fundamental/pit.parquet"  # BCTC quý theo ngày công bố (ml/research/fundamentals.py)
 
 
 def factors(d: date | str) -> str:
@@ -152,6 +157,9 @@ def model_dir(model_name: str, version: str) -> str:
 
 def model_latest(model_name: str) -> str:
     return f"models/{_safe(model_name)}/latest.json"
+
+
+RESEARCH_LOG = "reports/research/log.parquet"  # nhật ký mọi lần chạy nghiên cứu/model (ml/common/research_log.py)
 
 
 def research_report(factor: str, version: str) -> str:

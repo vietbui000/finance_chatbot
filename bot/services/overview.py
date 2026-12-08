@@ -18,6 +18,7 @@ import pandas as pd
 from bot.services import financials as fin
 from bot.services import lights as L
 from bot.services import market
+from bot.services import signals as SG
 from bot.services import technical as tech
 from core import calendar, paths, tickers
 from core.storage import Storage, get_cached_storage
@@ -70,6 +71,7 @@ class Overview:
     financial: fin.FinancialSnapshot | None = None
     news: NewsLine | None = None
     trading_status_news: bool = False
+    signals: SG.Assessment = field(default_factory=lambda: SG.Assessment(False, [], 0))
     tips: list[str] = field(default_factory=list)
     terms: list[str] = field(default_factory=list)  # khoá glossary cho nút "Giải thích thuật ngữ"
 
@@ -156,10 +158,21 @@ def tips(o: Overview) -> list[str]:
             "Thanh khoản thấp: lệnh lớn có thể khó khớp, giá dễ bị đẩy lên/xuống bởi vài lệnh — "
             "cần bán gấp có thể phải chấp nhận giá xấu."
         )
+    if o.signals.flagged:
+        sg = o.signals.flagged[0]
+        more = (
+            f" (và {len(o.signals.flagged) - 1} dấu hiệu khác, xem /kiemtra {o.ticker})"
+            if len(o.signals.flagged) > 1
+            else ""
+        )
+        out.append(
+            f"Thống kê: {sg.label}. {sg.meaning}. {sg.evidence()}{more}. "
+            "Đây là trung bình cả nhóm, không phải dự báo riêng cho mã này."
+        )
     f = o.financial
     if f and f.profit_ttm is not None and f.profit_ttm < 0:
         out.append("Công ty đang lỗ 4 quý gần nhất: P/E không có ý nghĩa, giá phụ thuộc nhiều vào kỳ vọng phục hồi.")
-    elif f and f.pe and f.pe >= PE_HIGH:
+    elif f and f.pe and f.pe >= PE_HIGH and not any(sg.key == "ep" for sg in o.signals.flagged):
         out.append(
             f"P/E {f.pe:.0f} khá cao: thị trường đang kỳ vọng lợi nhuận tăng mạnh; "
             "nếu kết quả kinh doanh kém kỳ vọng, giá có thể giảm nhanh."
@@ -225,6 +238,7 @@ def build(ticker: str, storage: Storage | None = None, today: date | None = None
         financial=fs,
         news=news,
         trading_status_news=status,
+        signals=SG.assess(row),
     )
     o.tips = tips(o)
     o.terms = (
@@ -232,5 +246,6 @@ def build(ticker: str, storage: Storage | None = None, today: date | None = None
         + (["pe"] if fs and fs.pe else [])
         + (["var", "beta"] if prof and prof.var95_month else [])
         + ["thanhkhoan"]
+        + (["dauhieu"] if o.signals.flagged else [])
     )
     return o

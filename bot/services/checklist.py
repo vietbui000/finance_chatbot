@@ -10,6 +10,7 @@ Dựa trên cùng dữ liệu với /tongquan (bot/services/overview.py) + lịc
 | Lịch sử     | ≥ 1 năm                    | < 1 năm                              |                             |
 | Tin tức     | có tin ✅ trong 30 ngày     | chỉ có tin 🟢/⚪                       |                             |
 | Định giá    | P/E ≤ 1,5 × trung vị ngành | P/E > 1,5 × ngành, hoặc đang lỗ      |                             |
+| Thống kê    | không thuộc nhóm 20% xấu nhất | 1–2 dấu hiệu (signals.py)     | ≥ 3 dấu hiệu                |
 | Sự kiện     | (thông tin) GDKHQ trong 30 ngày, mùa công bố KQKD          |                             |
 
 Cỡ vị thế: chỉ hiện **công thức** với con số người dùng tự nhập (mặc định 2% vốn, cắt lỗ −7%) — không phải lời khuyên.
@@ -34,6 +35,7 @@ EVENT_DAYS = 30
 PE_RICH = 1.5
 EARNINGS_DEADLINE = 45  # ngày sau cuối quý — hạn công bố BCTC quý hợp nhất (TT 96/2020)
 DEFAULT_RISK, DEFAULT_STOP = 2.0, 7.0
+SIGNALS_BAD = 3  # ≥ 3 dấu hiệu thống kê → ❌ (trên dữ liệu 08/12/2026: ~10% số mã đủ thanh khoản)
 CA_KIND = {
     "cash_dividend": "cổ tức tiền",
     "stock_dividend": "cổ tức cổ phiếu",
@@ -192,6 +194,20 @@ def items(o: OV.Overview, actions: list[tuple[date, str]], today: date) -> list[
         out.append(Item(INFO, "Định giá", f"P/E {fs.pe:.1f} (chưa có số liệu ngành để so)".replace(".", ",")))
     else:
         out.append(Item(INFO, "Định giá", "chưa tính được P/E"))
+
+    # Dấu hiệu thống kê đã kiểm chứng (GĐ 7)
+    sg = o.signals
+    if not sg.applicable:
+        out.append(
+            Item(INFO, "Thống kê", "không đánh giá — chỉ áp dụng cho mã đủ thanh khoản (≥ 5 tỷ/phiên) đang giao dịch")
+        )
+    elif not sg.flagged:
+        out.append(
+            Item(OK, "Thống kê", f"không thuộc nhóm 20% có lịch sử kém nhất ở {sg.checked} dấu hiệu đã kiểm chứng")
+        )
+    else:
+        detail = "; ".join(f"{s.label} ({s.evidence()})" for s in sg.flagged)
+        out.append(Item(BAD if len(sg.flagged) >= SIGNALS_BAD else WARN, "Thống kê", detail))
 
     # Sự kiện sắp tới
     ev = [f"GDKHQ {d:%d/%m}: {desc}" for d, desc in actions[:2]]

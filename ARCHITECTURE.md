@@ -157,8 +157,14 @@ features/
 
 ml/
   common/
-    dataset.py · validation.py · metrics.py · calibration.py · registry.py
-  research/        # nghiên cứu yếu tố: phân nhóm, báo cáo (mục 9.2)
+    validation.py  # walk-forward, purging/embargo, khoá holdout (mục 9.1)
+    metrics.py     # log loss, Brier, AUC theo fold, IC, chênh lệch nhóm, độ phủ khoảng
+    backtest.py    # danh mục mô phỏng sau phí, T+2, lọc thanh khoản
+    leakage.py     # kiểm tra feature không đổi khi thêm dữ liệu tương lai
+    research_log.py # nhật ký mọi lần chạy → reports/research/log.parquet
+    dataset.py     # panel giá toàn thị trường, lợi suất tương lai/quá khứ theo lịch phiên, universe thanh khoản
+    calibration.py · registry.py
+  research/        # nghiên cứu yếu tố (mục 9.2): engine.py (chạy + tiêu chí + báo cáo), factors.py (giả thuyết), __main__ (CLI)
   regime.py        # trạng thái thị trường (mục 9.3)
   forecast/        # dự báo đa khung thời gian (mục 9.4)
     horizons.py    # định nghĩa 1 phiên / 1 tuần / 1 tháng
@@ -225,6 +231,7 @@ raw/                                    # dữ liệu gốc, bất biến
 processed/
   prices/{TICKER}.parquet               # giá đã điều chỉnh (nguồn)
   prices_unadjusted/{TICKER}.parquet    # giá gốc dựng lại, đã kiểm chứng + trần/sàn
+  panel/prices.parquet · prices.json     # giá mọi mã gộp một bảng + phiên bản (ml/common/dataset.py)
   indices/{INDEX}.parquet
   foreign_flow/{TICKER}.parquet
   corporate_actions/{TICKER}.parquet
@@ -609,6 +616,7 @@ news_worker    ──► tải PDF ─► trích xuất ─► credibility ─�
 - Biến động: dao động ngày, mức sụt giảm lớn nhất 1 năm, quy ra tiền.
 - Tin tức: tin gần đây có ✅ hay chỉ ⚪.
 - Định giá so với ngành; sắp có sự kiện (GDKHQ, KQKD, ĐHCĐ).
+- Thống kê (GĐ 7, `bot/services/signals.py`): mã thuộc nhóm 20% xấu nhất trong nhóm mã ≥ 5 tỷ/phiên theo các chỉ số đã kiểm chứng (dao động mạnh, xa đỉnh 52 tuần, E/P thấp/lỗ, GTGD tăng vọt, phiên tăng đột biến) — kèm lợi suất lịch sử của nhóm; 1–2 dấu hiệu ⚠️, ≥ 3 ❌. Mã ngoài nhóm nghiên cứu: không đánh giá. Dấu hiệu mạnh nhất cũng là một câu “Người mới nên biết” trong `/tongquan`.
 - Gợi ý cỡ vị thế mang tính giáo dục: *“Nếu bạn chỉ chấp nhận mất tối đa 2% tổng vốn và đặt điểm cắt lỗ −7%, khoản đầu tư vào mã này nên ≤ ~28% vốn.”* — công thức hiển thị rõ, người dùng tự nhập con số.
 
 `/danhmuc` — người dùng **tự nhập** mã + khối lượng (không kết nối tài khoản chứng khoán):
@@ -660,7 +668,7 @@ news_worker    ──► tải PDF ─► trích xuất ─► credibility ─�
 **Baseline bắt buộc:** đoán lớp phổ biến nhất · quán tính · đảo chiều · logistic regression 5 feature · (với xếp hạng) momentum 12-1 đơn thuần.
 
 **Chỉ số:**
-- Dự báo xác suất: log loss, Brier, ROC-AUC, độ chính xác nhóm tự tin cao.
+- Dự báo xác suất: log loss, Brier, ROC-AUC, độ chính xác nhóm tự tin cao. AUC tính **theo từng fold rồi lấy trung bình**, không gộp mọi fold: tỉ lệ tăng nền đổi theo giai đoạn làm AUC gộp lệch (feature ngẫu nhiên cho ~0,48).
 - Xếp hạng: **IC** theo ngày/tháng, chênh lệch lợi nhuận nhóm cao nhất − thấp nhất.
 - Khoảng giá: tỉ lệ giá thực rơi vào khoảng 80% (mục tiêu 75–85%).
 - **Danh mục mô phỏng sau phí** (môi giới ~0,15–0,25%/chiều + thuế bán 0,1% + trượt giá), ràng buộc **T+2**, chỉ mã đủ thanh khoản: Sharpe, max drawdown, vòng quay vốn, kết quả theo **từng giai đoạn thị trường** (2018, 2020, 2022, 2023…).

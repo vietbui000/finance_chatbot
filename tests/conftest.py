@@ -14,9 +14,19 @@ def _isolated_settings(monkeypatch, tmp_path):
     monkeypatch.setenv("ENVIRONMENT", "test")
     config.get_settings.cache_clear()
     _clear_engine()
+    _clear_storage()
     yield
     config.get_settings.cache_clear()
     _clear_engine()
+    _clear_storage()
+
+
+def _clear_storage():
+    """get_storage() được nhớ: không xoá thì test sau ghi vào thư mục dữ liệu của test trước."""
+    from core import storage
+
+    storage.get_storage.cache_clear()
+    storage.get_cached_storage.cache_clear()
 
 
 def _clear_engine():
