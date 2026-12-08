@@ -417,18 +417,21 @@ Khoảng **80% tin** có file PDF đính kèm. PDF là bằng chứng gốc củ
 ### 6.1 Trích xuất nội dung PDF
 
 ```
-PDF
- ├─ 1. pdfplumber đọc lớp chữ ─ có chữ (≥ ~100 ký tự/trang) → content_source = "pdf_text"
- └─ 2. trang không có chữ (bản scan) → pdf2image + OCR tiếng Việt → content_source = "pdf_ocr"
-       └─ 3. chấm extract_quality (0–1): tỉ lệ từ tiếng Việt hợp lệ, ký tự lạ, độ dài
+PDF (3 trang đầu) — pipelines/cleaning/pdf_extractor.py
+ ├─ 1. pypdfium2 đọc lớp chữ ─ ≥ 100 ký tự, có dấu tiếng Việt, không phải font TCVN3/VNI → trang "text"
+ └─ 2. còn lại → render 300 DPI → OCR Tesseract `vie` → trang "ocr"
+       │   (độ tin cậy < 60 → thử xoay trang, giữ bản tốt hơn: bản scan lộn ngược)
+       └─ 3. content_source = "pdf_ocr" nếu có trang OCR, "pdf_text" nếu toàn lớp chữ, "pdf_empty"
+             extract_quality (0–1) = trang chữ 1, trang OCR = độ tin cậy/100, giảm nếu < 200 ký tự
              < 0.5 → vẫn lưu, nhưng không dùng làm feature cho model
 ```
 
 - Xử lý **theo từng trang**: một file có thể có trang chữ và trang scan lẫn lộn.
-- OCR: bắt đầu với Tesseract (`vie`); nếu chất lượng dấu tiếng Việt chưa đạt thì thử PaddleOCR / VietOCR. Bộ OCR bọc sau một interface để thay được.
+- Thực tế (mẫu 200 PDF, 12/2026): ~95% PDF tin quan trọng là bản scan hoặc có lớp chữ mất dấu → **OCR là đường chính**. Tesseract `vie`: CER 3,7% (`scripts/ocr_cer.py`), ~3,2 s/trang/luồng; `vie+eng` kém hơn. Chữ viết tay (số công văn, ngày ký) không đọc được.
+- Bộ OCR bọc sau interface `OcrEngine` để thay bằng VietOCR / PaddleOCR nếu cần.
 - **Trong phiên:** PDF có lớp chữ xử lý ngay (vài giây). PDF scan cần OCR → gửi cảnh báo trước với tier tạm thời dựa trên nguồn, cập nhật nội dung khi OCR xong.
 - **Idempotent:** đã có `news_id` + `pdf_sha256` thì bỏ qua.
-- Giới hạn: bỏ qua file > 50 trang hoặc > 20MB (ghi log), timeout mỗi file.
+- Giới hạn: chỉ đọc 3 trang đầu; bỏ qua file > 50 MB (ghi log; mẫu 200 PDF lớn nhất 26 MB); timeout OCR mỗi trang 60 s.
 - Bảng số trong PDF BCTC **không** trích xuất — số liệu tài chính lấy từ `pipelines/financials`.
 
 ### 6.2 Chấm điểm độ tin cậy
@@ -863,8 +866,8 @@ Thiết kế **cố ý bắt đầu đơn giản**; trên thị trường tài c
 ## 12. Phụ thuộc, hạ tầng & chi phí
 
 - **Không dùng `vnstock`/`vnstock3`/`vnai`:** PyPI đã cách ly các gói này từ 24/09/2026 để rà soát bảo mật, và `vnai` thu thập thông tin máy rồi gửi về máy chủ của họ. Thay bằng `sources/vci.py` gọi thẳng API công khai của Vietcap qua `httpx`.
-- Thư viện chính: `python-telegram-bot`, `apscheduler`, `pydantic-settings`, `pandas`, `pyarrow`, `duckdb`, `pandas-ta`, `scikit-learn`, `lightgbm`, `optuna`, `shap`, `mplfinance`, `rapidfuzz`, `pdfplumber`, `pytesseract`, `pdf2image`, `httpx`, `websockets`. `minio` chỉ cần khi dùng backend MinIO. SQLite có sẵn trong Python.
-- Phần mềm hệ thống: **Tesseract OCR** (`vie`), **Poppler**. Cấu hình qua `TESSERACT_CMD`, `POPPLER_PATH` trên Windows.
+- Thư viện chính: `python-telegram-bot`, `apscheduler`, `pydantic-settings`, `pandas`, `pyarrow`, `duckdb`, `pandas-ta`, `scikit-learn`, `lightgbm`, `optuna`, `shap`, `mplfinance`, `rapidfuzz`, `pypdfium2`, `pytesseract`, `httpx`, `websockets`. `minio` chỉ cần khi dùng backend MinIO. SQLite có sẵn trong Python.
+- Phần mềm hệ thống: **Tesseract OCR** (`vie`, tessdata_best). Không cần Poppler: `pypdfium2` vừa đọc lớp chữ vừa render trang. Trên Windows đặt `TESSERACT_CMD` nếu `tesseract` không có trong PATH.
 - **Không bắt buộc Docker.** `docker-compose.yml` chỉ giữ MinIO, là tuỳ chọn, dùng để sao lưu hoặc đọc dữ liệu cũ.
 - Tách `requirements.txt` và `requirements-dev.txt`. Không cài torch/transformers cho tới khi thực sự cần. Ghim phiên bản mọi thư viện.
 

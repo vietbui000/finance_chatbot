@@ -141,7 +141,7 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
   - Tỉ lệ âm tiết OCR có trong từ điển tiếng Việt: trung vị 96% (bản scan); bản cũ/mới như nhau; giao dịch nội bộ thấp nhất (89%, biểu mẫu bảng). File tiếng Anh bị chấm thấp nhưng OCR đúng.
   - **Trang scan lộn ngược**: OSD báo xoay 180° nhưng tin cậy thấp → cách dùng: OCR bình thường, chỉ khi độ tin cậy trung bình < 60 mới thử xoay (góc OSD, mặc định 180°) và giữ bản tốt hơn. File GER: 30% → 97,5% âm tiết hợp lệ; không trang nào bị xoay nhầm.
   - Tốc độ: 3,2 s/trang/luồng (render 0,16 s), 4 tiến trình × 1 luồng (`OMP_THREAD_LIMIT=1`) → **0,85 s/trang**: ~62k trang (bỏ KQKD + cổ tức) ≈ **15 giờ**, ~140k trang ≈ 33 giờ.
-- [ ] `pipelines/cleaning/pdf_extractor.py`: **OCR là đường chính** (lớp chữ chỉ dùng khi đạt kiểm tra dấu tiếng Việt), OCR vài trang đầu; bỏ PDF của KQKD và cổ tức. Tesseract `vie` 300 DPI, thử xoay khi độ tin cậy < 60, lưu độ tin cậy trung bình làm `extract_quality`.
+- [x] `pipelines/cleaning/pdf_extractor.py`: **OCR là đường chính** (lớp chữ chỉ dùng khi đạt kiểm tra dấu tiếng Việt), OCR vài trang đầu. Tesseract `vie` 300 DPI, thử xoay khi độ tin cậy < 60, lưu độ tin cậy trung bình làm `extract_quality`. — ✅ 08/12/2026: `extract()` 3 trang đầu, chọn lớp chữ/OCR theo từng trang, interface `OcrEngine`; dùng `pypdfium2` (không cần Poppler); giới hạn 50 MB (3% PDF mẫu > 20 MB). Văn bản chuẩn 20 dải ảnh ở `tests/fixtures/ocr_gt`, đo lại bằng `python -m scripts.ocr_cer` (3,71%) và `scripts.ocr_benchmark`. Việc bỏ PDF KQKD + cổ tức thuộc `news_pdf.py`.
 - [ ] `pipelines/news_pdf.py`, `pipelines/credibility.py`, `config/trusted_sources.yaml`.
 - [ ] Viết các hàm xử lý tin dạng **xử lý từng tin một** để GĐ 6 dùng lại trong phiên.
 - [ ] `/tin` hiển thị ✅🟢⚪ và link PDF.
