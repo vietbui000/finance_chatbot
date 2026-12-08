@@ -103,6 +103,33 @@ def test_future_events_are_ignored():
     np.testing.assert_allclose(r.prices["close"], raw, atol=0.01)
 
 
+def _pre_applied_market(apply_upcoming: bool):
+    """BID 08/12/2026: GDKHQ ngay sau phiên cuối; Vietcap có thể đã chia cả lịch sử cho f."""
+    adj, raw, dates = make_market(ACTIONS[:1])
+    ex = dates[-1] + pd.offsets.BDay(1)  # phiên GDKHQ chưa chốt nên chưa có trong dữ liệu
+    upcoming = action(str(ex.date()), CA.STOCK_DIVIDEND, ratio=0.18)
+    f = round(U.ref_factor(raw[-1], U.actions_by_day(pd.DataFrame([upcoming]))[ex]), U.ROUND)
+    if apply_upcoming:
+        adj = adj.assign(**{c: adj[c] * f for c in ("open", "high", "low", "close")})
+    return adj, raw, pd.DataFrame([ACTIONS[0], upcoming]), f
+
+
+def test_upcoming_event_already_applied_by_vietcap():
+    adj, raw, acts, f = _pre_applied_market(apply_upcoming=True)
+    r = U.rebuild(adj, acts, "HOSE")
+    assert r.verified_share > 0.99
+    np.testing.assert_allclose(r.prices["close"], raw, atol=0.01)
+    assert (r.events[0][1], r.events[0][2]) == (U.PREAPPLIED, f)
+
+
+def test_upcoming_event_not_yet_applied_is_left_alone():
+    adj, raw, acts, _ = _pre_applied_market(apply_upcoming=False)
+    r = U.rebuild(adj, acts, "HOSE")
+    assert r.verified_share > 0.99
+    np.testing.assert_allclose(r.prices["close"], raw, atol=0.01)
+    assert all(status != U.PREAPPLIED for _, status, _ in r.events)
+
+
 def test_exchange_history_from_move_and_delisting():
     acts = pd.DataFrame(
         [
@@ -248,3 +275,20 @@ def test_rebuild_uses_overrides_for_limits():
     hose = U.rebuild(adj, None, "HOSE")
     hnx = U.rebuild(adj, None, "HOSE", [{"exchange": "HNX", "reason": "x"}])
     assert len(U.outside_band(hose.prices)) == 1 and U.outside_band(hnx.prices).empty
+
+
+def test_reference_snap_is_stable_under_float_noise():
+    # BID 07/08/2014: 14.750 đ đúng nửa bước giá HOSE cũ (100 đ); sai số ± vài phần nghìn đồng
+    # từ hệ số điều chỉnh không được làm giá tham chiếu (và trần/sàn) đổi giữa hai lần chạy.
+    ex = np.array(["HOSE", "HOSE"], dtype=object)
+    d = pd.to_datetime(["2014-08-07", "2014-08-07"]).to_numpy()
+    out = U._snap(np.array([14_750.004455, 14_749.998245]), ex, d)
+    assert out[0] == out[1]
+    assert out[0] == 14_800.0  # nửa bước làm tròn lên như sở
+
+
+def test_reference_half_tick_rounds_up_like_exchange():
+    # MWG 16/06/2022 chia 1:1: tham chiếu 147.700 / 2 = 73.850 → 73.900 (trần 79.000, phiên đó tăng trần)
+    ex = np.array(["HOSE"], dtype=object)
+    d = pd.to_datetime(["2022-06-16"]).to_numpy()
+    assert U._snap(np.array([73_850.0]), ex, d)[0] == 73_900.0

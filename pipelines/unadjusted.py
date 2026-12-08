@@ -57,6 +57,10 @@ MAX_PARTS = 4  # thử bỏ bớt sự kiện cùng ngày khi có tối đa ch�
 BANDS = {"HOSE": 0.07, "HNX": 0.10}
 BAND_SINCE = pd.Timestamp("2014-01-01")
 HALT_DAYS = 30  # phiên sau khoảng nghỉ dài hơn (ngày lịch) có biên độ riêng → không gắn cờ
+# Vietcap điều chỉnh lịch sử ngay từ sáng ngày GDKHQ, trước khi phiên đó chốt (BID 08/12/2026):
+# sự kiện có GDKHQ trong chừng này ngày lịch sau phiên cuối có thể đã được áp.
+PREAPPLIED_DAYS = 7
+PREAPPLIED = "Vietcap đã áp trước phiên GDKHQ"
 # HOSE đổi bước giá khi chuyển hệ thống giao dịch 12/09/2016 (kiểm trên dữ liệu: trước ngày này
 # mọi giá < 10.000 đ đều là bội số 100 đ). Trước đó: < 50.000 đ: 100; < 100.000 đ: 500; còn lại 1.000.
 HOSE_NEW_TICKS_SINCE = pd.Timestamp("2016-09-12")
@@ -301,6 +305,21 @@ def rebuild(
     # Các đoạn giá nằm giữa hai ngày GDKHQ liên tiếp; đoạn mới nhất từ ex_days[0] tới cuối.
     c = 1.0  # tích các f của những sự kiện mới hơn đoạn đang xét
 
+    # Sự kiện sắp tới (GDKHQ sau phiên cuối vài ngày): Vietcap có thể đã chia cả lịch sử cho f.
+    # Thử "chưa áp" trước — giá đoạn cuối nằm trên bước giá thì giữ nguyên (trường hợp thường gặp).
+    if n:
+        last = pd.Timestamp(dates[-1])
+        soon = [d for d in sorted(acts) if last < d <= last + pd.Timedelta(days=PREAPPLIED_DAYS)]
+        tail = close[-FIT_ROWS:]
+        for d in soon:
+            if len(tail) < FIT_MIN_ROWS or fit(tail / c, exch[-FIT_ROWS:], 1.0) >= FIT_MIN:
+                break
+            f, status, _ = _choose(tail / c, close[-1] / c, acts[d], exch[-FIT_ROWS:])
+            if status in (FORMULA, PARTIAL, SEARCHED):
+                c *= f
+                events.append((str(d.date()), PREAPPLIED, f))
+                log.debug("GDKHQ %s: %s (f=%.4f)", d.date(), PREAPPLIED, f)
+
     def mark(lo: np.datetime64 | None, hi: np.datetime64 | None, ok: bool) -> None:
         m = np.ones(n, dtype=bool)
         if lo is not None:
@@ -314,7 +333,7 @@ def rebuild(
     first_lo = ex_days[0].to_datetime64() if ex_days else None
     m_new = dates >= first_lo if first_lo is not None else np.ones(n, dtype=bool)
     newest, newest_ex = close[m_new][-FIT_ROWS:], exch[m_new][-FIT_ROWS:]
-    mark(first_lo, None, len(newest) < FIT_MIN_ROWS or fit(newest, newest_ex, 1.0) >= FIT_MIN)
+    mark(first_lo, None, len(newest) < FIT_MIN_ROWS or fit(newest, newest_ex, c) >= FIT_MIN)
 
     for i, ex in enumerate(ex_days):
         exn = ex.to_datetime64()
@@ -353,8 +372,13 @@ def _ceil_tick(x: np.ndarray, exchange: np.ndarray, dates: np.ndarray) -> np.nda
 
 
 def _snap(x: np.ndarray, exchange: np.ndarray, dates: np.ndarray) -> np.ndarray:
+    # Làm tròn 0,01 đ trước: giá đúng nửa bước không được lật chiều theo sai số dấu phẩy động
+    # (±0,005 đ) — chạy lại phải cho cùng giá tham chiếu. Nửa bước làm tròn **lên** như sở
+    # (MWG 16/06/2022 chia 1:1: 147.700 / 2 = 73.850 → tham chiếu 73.900, trần 79.000);
+    # np.round làm tròn nửa về số chẵn (73.800) là sai.
+    x = np.round(np.asarray(x, dtype=float), 2)
     t = limit_tick(x, exchange, dates)
-    return np.round(x / t) * t
+    return np.floor(x / t + 0.5) * t
 
 
 def add_limits(df: pd.DataFrame, acts: dict[pd.Timestamp, dict], exchange: np.ndarray) -> pd.DataFrame:

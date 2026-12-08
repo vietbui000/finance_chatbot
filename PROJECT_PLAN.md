@@ -103,8 +103,8 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 - Tin (tiêu đề): từ **2019** (cũ: ~2018) — SSI không có trước 2019; 2021 thưa ngay tại nguồn. — ✅ trong giới hạn nguồn
 - Mã đã huỷ niêm yết: có trong danh mục và có giá — **chỉ mã huỷ từ 2022** (Vietcap không giữ mã cũ hơn). — ✅ trong giới hạn nguồn
 - 0 bản ghi trùng, 0 phiên vào ngày nghỉ, 0 giá lỗi. — ✅ (báo cáo chất lượng 08/12/2026)
-- Phiên vượt biên độ trần/sàn (HOSE/HNX, từ 2014): còn lại đều đã liệt kê trong báo cáo chất lượng, nguyên nhân đã biết hoặc đang xem tay (cũ: mọi cú nhảy đều giải thích được). — ⏳ còn 279 phiên ở 153 mã (gồm 31 phiên ở 16 mã đã huỷ niêm yết), phần lớn quanh sự kiện quyền thiếu giá quyền mua
-- Chạy lại pipeline 2 lần cho cùng kết quả. — ⏳ chưa kiểm
+- Phiên vượt biên độ trần/sàn (HOSE/HNX, từ 2014): còn lại đều đã liệt kê trong báo cáo chất lượng, nguyên nhân đã biết hoặc đang xem tay (cũ: mọi cú nhảy đều giải thích được). — ⏳ còn 275 phiên ở 149 mã (gồm cả mã đã huỷ niêm yết), phần lớn quanh sự kiện quyền thiếu giá quyền mua
+- Chạy lại pipeline 2 lần cho cùng kết quả. — ✅ 08/12/2026 trên VN30: sự kiện quyền tải lại giống hệt; giá chỉ khác ở phiên mới và BID (Vietcap vừa điều chỉnh); giá gốc dựng lại 2 lần giống hệt 90/90 bảng. Kiểm tra này lộ 2 lỗi, đã sửa: (1) Vietcap điều chỉnh lịch sử ngay từ sáng ngày GDKHQ (BID 08/12/2026) → giá gốc cả mã bị xoá; (2) làm tròn giá tham chiếu theo sai số dấu phẩy động và nửa-về-chẵn thay vì nửa-lên như sở (MWG 16/06/2022)
 
 **Giới hạn đã biết** (ghi vào mọi kết quả kiểm tra mô hình): trước 2022 danh sách mã vẫn lệch theo mã sống sót; BCTC chỉ từ 2018 nên đặc trưng tăng trưởng nhiều năm chỉ tính được từ ~2020. Cần nguồn khác (HOSE/HNX, công ty chứng khoán) nếu muốn vượt các mốc này.
 
