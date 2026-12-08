@@ -336,6 +336,16 @@ TERMS: list[Term] = [
         ("dau hieu thong ke", "thong ke", "nhom 20%"),
     ),
     Term(
+        "xephang",
+        "Điểm xếp hạng (thử nghiệm)",
+        TECH,
+        "Điểm 0–100 của /xephang: trung bình thứ hạng của mã theo hai yếu tố đã kiểm chứng trên dữ liệu từ 2013 — "
+        "dao động thấp và giá gần đỉnh 52 tuần — trong nhóm mã đủ thanh khoản (≥ 5 tỷ/phiên). Điểm 90 nghĩa là mã "
+        "đứng trên khoảng 90% số mã theo hai tiêu chí này. Bảng chưa xét kết quả kinh doanh, tin tức hay định giá; "
+        "nhóm điểm cao trong quá khứ có lợi suất tốt hơn trung bình, nhưng từng mã vẫn có thể giảm.",
+        ("diem xep hang", "xep hang", "diem tong hop", "ranking"),
+    ),
+    Term(
         "beta",
         "Beta",
         TECH,

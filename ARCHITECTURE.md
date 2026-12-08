@@ -757,6 +757,7 @@ Yếu tố chính: đà tăng 6 tháng mạnh · KQKD Q3 vượt kỳ vọng ✅
 - Cập nhật hằng ngày, **thiết kế cho thời gian giữ 1–4 tuần** (ít giao dịch → ít phí).
 - Lọc theo ngành, sàn, vốn hoá. Luôn kèm rủi ro của từng mã.
 - Đo hiệu quả bằng danh mục mô phỏng “top 10, cân bằng tỉ trọng, cân lại mỗi tuần, sau phí” — công khai trong `/hieuqua`.
+- **Bản 0 (08/12/2026):** trung bình đều thứ hạng % của `low_vol` và `dist_52w_high` trong nhóm ≥ 5 tỷ/phiên, tính trong `build_market` (`score_v0`). Kiểm chứng trước holdout: giữ 1 tháng +15,7%/năm sau phí, cân lại mỗi tuần chỉ +7,3%/năm do phí — với các yếu tố chậm như hiện tại, kỳ giữ 1 tháng hợp hơn; model GĐ 9 phải so với cả hai mốc này.
 
 ### 9.6 Rủi ro (`features/risk.py`)
 

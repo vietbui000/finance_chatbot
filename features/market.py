@@ -9,6 +9,7 @@
 - Dấu hiệu thống kê (đã kiểm chứng ở `ml/research`, GĐ 7): `vol60`, `max_ret_1m`, `value_surge`, `dist_52w_high`,
   `ep` và `bad_pct_<chỉ số>` = mã xấu hơn bao nhiêu % số mã cùng nhóm (0–100, cao = xấu) — chỉ tính cho mã còn
   giao dịch và GTGD TB 20 phiên ≥ SIGNAL_MIN_VALUE (đúng nhóm mã đã nghiên cứu); `signal_universe` đánh dấu nhóm này.
+- Xếp hạng bản 0 (`ml/ranking.py`, /xephang): `score_v0` (0–100) và `score_rank` (1 = cao nhất) trong cùng nhóm.
 - features/market/sectors.parquet: mỗi ngành — lợi suất 3 tháng trung vị, % mã trên MA50, xếp hạng ngành,
   P/E và P/B trung vị (cần bảng features/fundamental.py; mã lỗ / vốn âm không tính; ngành < 3 mã → trống).
 
@@ -27,7 +28,7 @@ import pandas as pd
 from core import paths, tickers
 from core.storage import Storage, get_storage
 from features import fundamental
-from ml import regime
+from ml import ranking, regime
 
 log = logging.getLogger(__name__)
 
@@ -187,7 +188,8 @@ def build(storage: Storage | None = None, names: list[str] | None = None) -> dic
         res = [r for r in pool.map(one, names) if r is not None]
     snap = rank_tickers(pd.DataFrame([r for r, _ in res]), last, index_dates)
     fund = storage.read_parquet(paths.FEATURES_FUNDAMENTAL) if storage.exists(paths.FEATURES_FUNDAMENTAL) else None
-    snap = add_signals(add_valuation(snap, fund))
+    snap = ranking.add_score(add_signals(add_valuation(snap, fund)))
+    ranking.record(snap, last, storage)
     above = pd.concat([s.rename(r["ticker"]) for r, s in res], axis=1) if res else pd.DataFrame()
     # Mã không giao dịch trong phiên (ít thanh khoản, chưa cập nhật giá) giữ trạng thái phiên trước, tối đa
     # STALE_SESSIONS phiên — nếu không, độ rộng chỉ đếm mã có giao dịch hôm đó và lệch về mã thanh khoản cao.
