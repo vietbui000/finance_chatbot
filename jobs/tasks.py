@@ -90,6 +90,14 @@ TASKS: tuple[Task, ...] = (
         description="Ảnh chụp thị trường: trạng thái, độ rộng, xếp hạng mã và ngành (cho /tongquan)",
     ),
     Task(
+        "build_panel",
+        "ml.common.dataset",
+        time(15, 30),
+        after=("update_prices", "rebuild_unadjusted"),
+        timeout=timedelta(minutes=30),
+        description="Gộp giá mọi mã thành một bảng cho nghiên cứu/model (processed/panel/prices.parquet)",
+    ),
+    Task(
         "send_market_summary",
         "bot.broadcast",
         time(17, 15),

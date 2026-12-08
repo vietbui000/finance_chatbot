@@ -162,7 +162,8 @@ ml/
     backtest.py    # danh mục mô phỏng sau phí, T+2, lọc thanh khoản
     leakage.py     # kiểm tra feature không đổi khi thêm dữ liệu tương lai
     research_log.py # nhật ký mọi lần chạy → reports/research/log.parquet
-    dataset.py · calibration.py · registry.py
+    dataset.py     # panel giá toàn thị trường, lợi suất tương lai/quá khứ theo lịch phiên, universe thanh khoản
+    calibration.py · registry.py
   research/        # nghiên cứu yếu tố: phân nhóm, báo cáo (mục 9.2)
   regime.py        # trạng thái thị trường (mục 9.3)
   forecast/        # dự báo đa khung thời gian (mục 9.4)
@@ -230,6 +231,7 @@ raw/                                    # dữ liệu gốc, bất biến
 processed/
   prices/{TICKER}.parquet               # giá đã điều chỉnh (nguồn)
   prices_unadjusted/{TICKER}.parquet    # giá gốc dựng lại, đã kiểm chứng + trần/sàn
+  panel/prices.parquet · prices.json     # giá mọi mã gộp một bảng + phiên bản (ml/common/dataset.py)
   indices/{INDEX}.parquet
   foreign_flow/{TICKER}.parquet
   corporate_actions/{TICKER}.parquet

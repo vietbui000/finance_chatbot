@@ -126,6 +126,10 @@ def financials_state(ticker: str) -> str:
 SYMBOLS = "processed/reference/symbols.parquet"  # mọi cổ phiếu, kể cả đã huỷ niêm yết
 
 
+PANEL_PRICES = "processed/panel/prices.parquet"  # giá mọi mã gộp một bảng dọc (ml/common/dataset.py)
+PANEL_META = "processed/panel/prices.json"  # phiên bản panel — để bản sao trên máy biết khi nào tải lại
+
+
 # ---------- features ----------
 def features_daily(ticker: str) -> str:
     return f"features/daily/{_ticker(ticker)}.parquet"
