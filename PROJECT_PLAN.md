@@ -135,8 +135,13 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
   - **83,5% bản scan** (không có lớp chữ), ~11% có lớp chữ OCR kém của máy scan (mất dấu: "BAo cAo vt NGiy") → cũng phải OCR lại, **chỉ ~5% có lớp chữ tiếng Việt dùng được**, 0,5% không đọc được, **0% link chết**. Tỉ lệ gần như không đổi theo thời gian và theo sàn.
   - Số trang: trung vị 3, p90 38, tối đa 303; BCTC trung vị 18 trang. Dung lượng trung vị 1,2 MB.
   - Khối lượng (3 năm gần: 52.310 tin quan trọng có PDF), OCR 3 trang đầu, ~3 s/trang: mọi loại ~140k trang ≈ 29 giờ (4 luồng); **bỏ KQKD + cổ tức** (số liệu đã có từ BCTC Vietcap IQ và sự kiện quyền) ~62k trang ≈ 13 giờ. Tin mới ~49 PDF quan trọng/ngày → vài phút.
-- [ ] Đo OCR trên chính 200 file mẫu: tốc độ thật, lỗi dấu tiếng Việt (Tesseract `vie`; nếu kém → VietOCR/PaddleOCR). Cần cài Tesseract + gói `vie`.
-- [ ] `pipelines/cleaning/pdf_extractor.py`: **OCR là đường chính** (lớp chữ chỉ dùng khi đạt kiểm tra dấu tiếng Việt), OCR vài trang đầu; bỏ PDF của KQKD và cổ tức.
+- [x] Đo OCR trên chính 200 file mẫu: tốc độ thật, lỗi dấu tiếng Việt (Tesseract `vie`; nếu kém → VietOCR/PaddleOCR). — ✅ 08/12/2026, Tesseract 5.4.0 + `vie` (tessdata_best), 300 DPI, 3 trang đầu (481 trang), 0 file lỗi. **Tesseract `vie` đạt, chưa cần VietOCR/PaddleOCR**:
+  - **CER 3,73%** (trung vị 2,75%; 14/20 file ≤ 5%) trên 20 file scan ngẫu nhiên, 9.480 ký tự chuẩn chép tay theo ảnh; bỏ chữ viết tay (số công văn, ngày ký: OCR đọc sai gần hết → không tin các trường này từ OCR). ~28% lỗi là sai dấu, chủ yếu chữ in hoa đậm ("CỔ PHẦN" → "CÓ PHÀN"). Kém nhất: trang mục lục bỏ sót cột số trang (17%), bản scan mờ (~7%).
+  - `vie+eng` **kém hơn** (CER 6,11%), kể cả trên văn bản tiếng Anh chỉ ngang `vie` → dùng `vie`.
+  - Tỉ lệ âm tiết OCR có trong từ điển tiếng Việt: trung vị 96% (bản scan); bản cũ/mới như nhau; giao dịch nội bộ thấp nhất (89%, biểu mẫu bảng). File tiếng Anh bị chấm thấp nhưng OCR đúng.
+  - **Trang scan lộn ngược**: OSD báo xoay 180° nhưng tin cậy thấp → cách dùng: OCR bình thường, chỉ khi độ tin cậy trung bình < 60 mới thử xoay (góc OSD, mặc định 180°) và giữ bản tốt hơn. File GER: 30% → 97,5% âm tiết hợp lệ; không trang nào bị xoay nhầm.
+  - Tốc độ: 3,2 s/trang/luồng (render 0,16 s), 4 tiến trình × 1 luồng (`OMP_THREAD_LIMIT=1`) → **0,85 s/trang**: ~62k trang (bỏ KQKD + cổ tức) ≈ **15 giờ**, ~140k trang ≈ 33 giờ.
+- [ ] `pipelines/cleaning/pdf_extractor.py`: **OCR là đường chính** (lớp chữ chỉ dùng khi đạt kiểm tra dấu tiếng Việt), OCR vài trang đầu; bỏ PDF của KQKD và cổ tức. Tesseract `vie` 300 DPI, thử xoay khi độ tin cậy < 60, lưu độ tin cậy trung bình làm `extract_quality`.
 - [ ] `pipelines/news_pdf.py`, `pipelines/credibility.py`, `config/trusted_sources.yaml`.
 - [ ] Viết các hàm xử lý tin dạng **xử lý từng tin một** để GĐ 6 dùng lại trong phiên.
 - [ ] `/tin` hiển thị ✅🟢⚪ và link PDF.
@@ -144,7 +149,7 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 **Tiêu chí hoàn thành**
 - ~~≥ 95% PDF có lớp chữ trích xuất đúng~~ — bỏ 08/12/2026: chỉ ~5% PDF có lớp chữ dùng được (mẫu 200 file).
 - Lớp chữ có sẵn chỉ được dùng khi qua kiểm tra dấu tiếng Việt; còn lại OCR.
-- OCR: tỉ lệ lỗi ký tự < 5% trên 20 file scan (kiểm tay) — **tiêu chí chính**.
+- OCR: tỉ lệ lỗi ký tự < 5% trên 20 file scan (kiểm tay) — **tiêu chí chính**. ✅ 08/12/2026: 3,73% (Tesseract `vie`, chưa tính chữ viết tay).
 - Kiểm tay 100 tin: ≥ 90% gán đúng tier.
 
 **Rủi ro:** OCR sai dấu, sai số trong bảng → thử VietOCR/PaddleOCR; con số quan trọng đối chiếu BCTC.
