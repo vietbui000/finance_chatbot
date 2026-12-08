@@ -141,6 +141,8 @@ python -m pipelines.indices --holidays            # VNINDEX, VN30, HNXIndex + si
 python -m pipelines.prices --group VN30           # cập nhật VN30 (45 ngày gần nhất)
 python -m pipelines.prices --ticker FPT VCB       # vài mã
 python -m pipelines.prices --group HOSE --full    # tải lại toàn bộ lịch sử từ 2010
+python -m pipelines.symbols                        # danh mục cổ phiếu, kể cả đã huỷ niêm yết
+python -m pipelines.prices --group DELISTED --full # giá mã đã huỷ niêm yết (Vietcap: chỉ từ 2022)
 python -m pipelines.news update --group HOSE HNX UPCOM   # tải tin mới từ SSI, phân loại theo tiêu đề
 python -m pipelines.news classify                 # phân loại lại mọi tin sau khi sửa config/news_types.yaml
 python -m pipelines.news_pdf --all               # tải & đọc PDF, chấm độ tin cậy

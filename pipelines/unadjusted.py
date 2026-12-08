@@ -15,7 +15,7 @@ Phát hành ESOP, riêng lẻ, sáp nhập... không điều chỉnh.
    — các đoạn cũ hơn được kiểm tra độc lập.
 
 Sàn của từng giai đoạn suy từ sự kiện chuyển sàn (vd. VIX: HNX → HOSE 01/2021) — bước giá
-và biên độ theo sàn lúc đó.
+và biên độ theo sàn lúc đó. Nguồn ghi sai sàn → sửa tay trong `config/exchange_overrides.yaml`.
 
 Kết quả processed/prices_unadjusted/{MÃ}.parquet:
     date, open, high, low, close (gốc), adj_close, factor (adj = gốc × factor), exchange,
@@ -33,11 +33,15 @@ import logging
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 
 from core import paths
+from core.config import ROOT_DIR
 from core.storage import Storage, get_storage
 from pipelines import corporate_actions as CA
 
@@ -241,16 +245,53 @@ def exchange_history(dates: np.ndarray, actions: pd.DataFrame | None, current: s
     return out
 
 
-def rebuild(adj: pd.DataFrame, actions: pd.DataFrame | None, exchange: str | None) -> Rebuild:
+OVERRIDES_FILE = ROOT_DIR / "config" / "exchange_overrides.yaml"
+EXCHANGES = ("HOSE", "HNX", "UPCOM")
+
+
+@lru_cache(maxsize=4)
+def load_overrides(path: Path = OVERRIDES_FILE) -> dict[str, list[dict]]:
+    """{mã: [{exchange, since, until, reason}]} — sàn sửa tay khi nguồn ghi sai."""
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) if Path(path).exists() else None
+    out: dict[str, list[dict]] = {}
+    for ticker, spans in (data or {}).items():
+        for sp in spans:
+            if sp.get("exchange") not in EXCHANGES or not sp.get("reason"):
+                raise ValueError(f"{ticker}: cần exchange (HOSE/HNX/UPCOM) và reason — {sp}")
+            out.setdefault(str(ticker).upper(), []).append(sp)
+    return out
+
+
+def apply_overrides(dates: np.ndarray, exch: np.ndarray, spans: list[dict]) -> np.ndarray:
+    out = exch.copy()
+    for sp in spans:
+        m = np.ones(len(dates), dtype=bool)
+        if sp.get("since"):
+            m &= dates >= np.datetime64(pd.Timestamp(sp["since"]))
+        if sp.get("until"):
+            m &= dates < np.datetime64(pd.Timestamp(sp["until"]))
+        out[m] = sp["exchange"]
+    return out
+
+
+def rebuild(
+    adj: pd.DataFrame,
+    actions: pd.DataFrame | None,
+    exchange: str | None,
+    overrides: list[dict] | None = None,
+) -> Rebuild:
     """Giá gốc từ bảng giá điều chỉnh (date, open, high, low, close) và sự kiện quyền.
 
-    `exchange` là sàn hiện tại; sàn các giai đoạn trước suy từ sự kiện chuyển sàn.
+    `exchange` là sàn hiện tại; sàn các giai đoạn trước suy từ sự kiện chuyển sàn,
+    rồi ghi đè bằng `overrides` (sàn sửa tay, xem `load_overrides`).
     """
     df = adj.sort_values("date").reset_index(drop=True)
     dates = pd.to_datetime(df["date"]).to_numpy()
     close = df["close"].to_numpy(dtype=float)
     n = len(df)
     exch = exchange_history(dates, actions, exchange)
+    if overrides:
+        exch = apply_overrides(dates, exch, overrides)
     factor = np.ones(n)
     seg_ok = np.zeros(n, dtype=bool)
     events: list[tuple[str, str, float]] = []
@@ -407,13 +448,14 @@ def update(
 ) -> UpdateReport:
     storage = storage or get_storage()
     exchanges = exchanges or {}
+    overrides = load_overrides()
     report = UpdateReport()
 
     def one(t: str) -> tuple[str, Rebuild | None]:
         key = paths.price_processed(t)
         if not storage.exists(key):
             return t, None
-        r = rebuild(storage.read_parquet(key), CA.load(t, storage), exchanges.get(t))
+        r = rebuild(storage.read_parquet(key), CA.load(t, storage), exchanges.get(t), overrides.get(t))
         storage.write_parquet(paths.price_unadjusted(t), r.prices)
         return t, r
 

@@ -255,7 +255,7 @@ def main(argv: list[str] | None = None) -> None:
     from sources.vci import VciClient
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--group", nargs="*", help="Nhóm mã: VN30, VN100, HOSE, HNX, UPCOM")
+    ap.add_argument("--group", nargs="*", help="Nhóm mã: VN30, VN100, HOSE, HNX, UPCOM, DELISTED")
     ap.add_argument("--ticker", nargs="*", help="Danh sách mã")
     ap.add_argument("--rebuild-only", action="store_true", help="Không tải sự kiện, chỉ dựng lại giá gốc")
     ap.add_argument(

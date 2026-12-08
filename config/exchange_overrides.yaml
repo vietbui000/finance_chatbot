@@ -1,0 +1,17 @@
+# Sửa tay sàn giao dịch khi nguồn (sự kiện chuyển sàn / huỷ niêm yết của Vietcap IQ) ghi sai
+# — đọc bởi pipelines/unadjusted.py, ghi đè sàn suy ra từ sự kiện cho các phiên trong khoảng.
+#
+# Mỗi mã: danh sách khoảng
+#   exchange: HOSE | HNX | UPCOM
+#   since:    ngày đầu (gồm), bỏ trống = từ phiên đầu tiên
+#   until:    ngày cuối (không gồm), bỏ trống = tới phiên cuối
+#   reason:   bằng chứng — bắt buộc, để người sau kiểm lại
+#
+# Sửa xong: python -m pipelines.corporate_actions --ticker <MÃ> --rebuild-only
+
+DCS:
+  - exchange: HNX
+    until: 2019-05-24
+    reason: >-
+      Nguồn ghi "Hủy niêm yết cổ phiếu trên sàn HOSE" (24/05/2019) nhưng 185 phiên 2014–2019 biến
+      động 8–10% — vượt biên độ HOSE ±7%, nằm trong biên độ HNX ±10% (kiểm 08/12/2026).

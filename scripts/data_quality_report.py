@@ -119,9 +119,10 @@ def check_prices(
     unadj: pd.DataFrame | None,
     last_day: date,
     actions: pd.DataFrame | None = None,
+    listed: bool = True,
 ) -> dict:
-    """Một dòng báo cáo cho một mã."""
-    row: dict = {"ticker": ticker, "sessions": len(df)}
+    """Một dòng báo cáo cho một mã. `listed=False`: mã đã huỷ niêm yết — ngừng cập nhật là đúng."""
+    row: dict = {"ticker": ticker, "sessions": len(df), "delisted": not listed}
     if df.empty:
         return row | {"problems": "không có dữ liệu"}
     dates = pd.to_datetime(df["date"]).dt.date
@@ -140,7 +141,7 @@ def check_prices(
             | (df["low"] > df[["open", "close", "high"]].min(axis=1) + 1e-6)
         ).sum()
     )
-    stale = len(calendar.trading_days(last, last_day)) - 1 if last < last_day else 0
+    stale = len(calendar.trading_days(last, last_day)) - 1 if listed and last < last_day else 0
     row |= {
         "first": first,
         "last": last,
@@ -204,9 +205,11 @@ def build(
     tickers: Iterable[str],
     storage: Storage | None = None,
     last_day: date | None = None,
+    delisted: set[str] | None = None,
 ) -> pd.DataFrame:
     storage = storage or get_storage()
     last_day = last_day or last_final_day()
+    delisted = delisted or set()
 
     def one(t: str) -> dict:
         key = paths.price_processed(t)
@@ -214,7 +217,7 @@ def build(
             return {"ticker": t, "sessions": 0, "problems": "không có dữ liệu giá"}
         uk = paths.price_unadjusted(t)
         unadj = storage.read_parquet(uk) if storage.exists(uk) else None
-        return check_prices(t, storage.read_parquet(key), unadj, last_day, CA.load(t, storage))
+        return check_prices(t, storage.read_parquet(key), unadj, last_day, CA.load(t, storage), t not in delisted)
 
     with ThreadPoolExecutor(IO_WORKERS) as pool:
         rows = list(pool.map(one, list(dict.fromkeys(tickers))))
@@ -244,7 +247,8 @@ def summary_md(rep: pd.DataFrame, run_day: date) -> str:
         f"- Ngừng giao dịch dài (> {HALT_SESSIONS} phiên): {total('halts')} lần ở {count('halts')} mã",
         f"- Phiên vào ngày nghỉ: {total('off_days')}; trùng ngày: {total('duplicates')}",
         f"- Giá lỗi: {total('bad_price')}; high/low lỗi: {total('bad_high_low')}",
-        f"- Ngừng cập nhật > {STALE_SESSIONS} phiên: {count('stale_sessions', lambda s: s > STALE_SESSIONS)} mã",
+        f"- Ngừng cập nhật > {STALE_SESSIONS} phiên: {count('stale_sessions', lambda s: s > STALE_SESSIONS)} mã"
+        f" (không tính {count('delisted')} mã đã huỷ niêm yết)",
     ]
     if "verified_share" in rep:
         v = rep["verified_share"].dropna()
@@ -277,8 +281,14 @@ def main(argv: list[str] | None = None) -> None:
     tickers = args.ticker or sorted(
         k[len(prefix) : -len(".parquet")] for k in storage.list(prefix) if k.endswith(".parquet")
     )
-    log.info("Kiểm tra %d mã", len(tickers))
-    rep = build(tickers, storage)
+    delisted: set[str] = set()
+    if storage.exists(paths.SYMBOLS):
+        ref = storage.read_parquet(paths.SYMBOLS)
+        delisted = set(ref.loc[~ref["listed"], "symbol"])
+    else:
+        log.warning("Chưa có danh mục mã (python -m pipelines.symbols) — mã đã huỷ sẽ bị tính là ngừng cập nhật")
+    log.info("Kiểm tra %d mã (%d đã huỷ niêm yết)", len(tickers), len(delisted & set(tickers)))
+    rep = build(tickers, storage, delisted=delisted)
     run_day = calendar.now().date()
     md = summary_md(rep, run_day)
     log.info("\n%s", md.split("\n## ")[0])

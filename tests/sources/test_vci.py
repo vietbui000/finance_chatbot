@@ -89,3 +89,26 @@ def test_client_error_is_not_retried(monkeypatch):
     with pytest.raises(VciError, match="400"):
         _client(handler).group("VN30")
     assert calls["n"] == 1
+
+
+def test_all_symbols_includes_delisted_and_renames_columns():
+    rows = [
+        {
+            "symbol": "FPT",
+            "type": "STOCK",
+            "board": "HSX",
+            "organName": "FPT",
+            "organShortName": "FPT",
+            "icbCode2": "9500",
+        },
+        {"symbol": "ROS", "type": "STOCK", "board": "DELISTED", "organName": "FLC Faros", "organShortName": None},
+        {"symbol": "CFPT2601", "type": "CW", "board": "HSX", "organName": "CW"},
+    ]
+
+    def handler(req):
+        assert req.url.path.endswith("price/symbols/getAll")
+        return httpx.Response(200, json=rows)
+
+    df = _client(handler).all_symbols()
+    assert list(df.columns) == ["symbol", "type", "board", "name", "short_name", "icb_code2"]
+    assert df.set_index("symbol").loc["ROS", "board"] == "DELISTED"

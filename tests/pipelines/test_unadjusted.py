@@ -221,3 +221,30 @@ def test_source_skipping_one_same_day_event_is_detected():
     assert r.events[0][1] == U.PARTIAL
     assert r.prices["verified"].all()
     np.testing.assert_allclose(r.prices["close"], raw, atol=0.01)
+
+
+def test_exchange_overrides_replace_wrong_source_exchange():
+    dates = pd.to_datetime(["2014-02-05", "2019-05-23", "2019-05-31"]).to_numpy()
+    exch = np.array(["HOSE", "HOSE", "UPCOM"], dtype=object)
+    spans = [{"exchange": "HNX", "until": "2019-05-24", "reason": "giá theo biên độ HNX"}]
+    assert list(U.apply_overrides(dates, exch, spans)) == ["HNX", "HNX", "UPCOM"]
+    spans = [{"exchange": "HNX", "since": "2019-01-01", "until": "2019-05-24", "reason": "x"}]
+    assert list(U.apply_overrides(dates, exch, spans)) == ["HOSE", "HNX", "UPCOM"]
+
+
+def test_override_config_is_valid_and_requires_reason(tmp_path):
+    assert U.load_overrides()["DCS"][0]["exchange"] == "HNX"  # file thật đọc được
+    bad = tmp_path / "o.yaml"
+    bad.write_text("ABC:\n  - exchange: HNX\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="reason"):
+        U.load_overrides(bad)
+
+
+def test_rebuild_uses_overrides_for_limits():
+    dates = pd.bdate_range("2018-03-01", periods=3)
+    adj = pd.DataFrame(
+        {"date": dates, "open": 10_000.0, "high": 11_000.0, "low": 10_000.0, "close": [10_000.0, 10_900.0, 10_900.0]}
+    )  # +9%: vượt HOSE ±7%, trong HNX ±10%
+    hose = U.rebuild(adj, None, "HOSE")
+    hnx = U.rebuild(adj, None, "HOSE", [{"exchange": "HNX", "reason": "x"}])
+    assert len(U.outside_band(hose.prices)) == 1 and U.outside_band(hnx.prices).empty

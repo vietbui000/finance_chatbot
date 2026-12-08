@@ -98,3 +98,12 @@ def test_gaps_of_friday_only_restricted_stock_are_not_problems():
     fridays = [d for d in days if d.weekday() == 4]
     row = Q.check_prices("AAA", prices(fridays), None, fridays[-1])
     assert row["missing"] == 0 and row["restricted_gaps"] > 0 and row["problems"] == ""
+
+
+def test_delisted_ticker_is_not_flagged_as_stale():
+    days = calendar.trading_days(date(2024, 3, 1), date(2024, 6, 28))
+    last_day = date(2026, 12, 4)
+    listed = Q.check_prices("AAA", prices(days), None, last_day)
+    gone = Q.check_prices("ROS", prices(days), None, last_day, listed=False)
+    assert listed["stale_sessions"] > 500 and "ngừng cập nhật" in listed["problems"]
+    assert gone["stale_sessions"] == 0 and gone["delisted"] and gone["problems"] == ""

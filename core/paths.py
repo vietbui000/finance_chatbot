@@ -117,6 +117,10 @@ def financials_state(ticker: str) -> str:
     return f"processed/financials/state/{_ticker(ticker)}.json"
 
 
+# ---------- danh mục ----------
+SYMBOLS = "processed/reference/symbols.parquet"  # mọi cổ phiếu, kể cả đã huỷ niêm yết
+
+
 # ---------- features ----------
 def features_daily(ticker: str) -> str:
     return f"features/daily/{_ticker(ticker)}.parquet"
