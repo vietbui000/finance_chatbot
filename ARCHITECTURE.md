@@ -157,7 +157,12 @@ features/
 
 ml/
   common/
-    dataset.py · validation.py · metrics.py · calibration.py · registry.py
+    validation.py  # walk-forward, purging/embargo, khoá holdout (mục 9.1)
+    metrics.py     # log loss, Brier, AUC theo fold, IC, chênh lệch nhóm, độ phủ khoảng
+    backtest.py    # danh mục mô phỏng sau phí, T+2, lọc thanh khoản
+    leakage.py     # kiểm tra feature không đổi khi thêm dữ liệu tương lai
+    research_log.py # nhật ký mọi lần chạy → reports/research/log.parquet
+    dataset.py · calibration.py · registry.py
   research/        # nghiên cứu yếu tố: phân nhóm, báo cáo (mục 9.2)
   regime.py        # trạng thái thị trường (mục 9.3)
   forecast/        # dự báo đa khung thời gian (mục 9.4)
@@ -660,7 +665,7 @@ news_worker    ──► tải PDF ─► trích xuất ─► credibility ─�
 **Baseline bắt buộc:** đoán lớp phổ biến nhất · quán tính · đảo chiều · logistic regression 5 feature · (với xếp hạng) momentum 12-1 đơn thuần.
 
 **Chỉ số:**
-- Dự báo xác suất: log loss, Brier, ROC-AUC, độ chính xác nhóm tự tin cao.
+- Dự báo xác suất: log loss, Brier, ROC-AUC, độ chính xác nhóm tự tin cao. AUC tính **theo từng fold rồi lấy trung bình**, không gộp mọi fold: tỉ lệ tăng nền đổi theo giai đoạn làm AUC gộp lệch (feature ngẫu nhiên cho ~0,48).
 - Xếp hạng: **IC** theo ngày/tháng, chênh lệch lợi nhuận nhóm cao nhất − thấp nhất.
 - Khoảng giá: tỉ lệ giá thực rơi vào khoảng 80% (mục tiêu 75–85%).
 - **Danh mục mô phỏng sau phí** (môi giới ~0,15–0,25%/chiều + thuế bán 0,1% + trượt giá), ràng buộc **T+2**, chỉ mã đủ thanh khoản: Sharpe, max drawdown, vòng quay vốn, kết quả theo **từng giai đoạn thị trường** (2018, 2020, 2022, 2023…).

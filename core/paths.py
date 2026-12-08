@@ -154,6 +154,9 @@ def model_latest(model_name: str) -> str:
     return f"models/{_safe(model_name)}/latest.json"
 
 
+RESEARCH_LOG = "reports/research/log.parquet"  # nhật ký mọi lần chạy nghiên cứu/model (ml/common/research_log.py)
+
+
 def research_report(factor: str, version: str) -> str:
     return f"reports/research/{_safe(factor)}/{_safe(version)}.md"
 

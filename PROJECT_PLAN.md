@@ -215,10 +215,11 @@ Giai đoạn mang lại giá trị lớn nhất cho người mới, **chưa cầ
 ## Giai đoạn 7 — Hạ tầng đánh giá & nghiên cứu yếu tố (3–4 tuần)
 
 **Tuần 1 — Hạ tầng đánh giá (trước khi có model nào)**
-- [ ] `ml/common/validation.py`: walk-forward, purging/embargo, khoá holdout 6 tháng.
-- [ ] `ml/common/metrics.py`: log loss, AUC, Brier, IC, chênh lệch nhóm, độ phủ khoảng, **danh mục mô phỏng sau phí + T+2**.
-- [ ] **Test chống rò rỉ:** feature ngẫu nhiên → AUC ≈ 0,5; cố ý cài feature tương lai → test phải bắt được.
-- [ ] Nhật ký nghiên cứu: mọi lần chạy ghi vào `reports/`.
+- [x] `ml/common/validation.py`: walk-forward, purging/embargo, khoá holdout 6 tháng. — ✅ 08/12/2026: walk-forward mở rộng theo tháng lịch; purging theo `label_end` (phiên nhãn biết hết), embargo thêm N phiên; holdout = 6 tháng lịch cuối, mẫu có nhãn chạm holdout bị bỏ; `open_holdout` mỗi (model, phiên bản) một lần, có ghi nhật ký; `predict_walk_forward` clone model mỗi fold (scaler chỉ fit trên train).
+- [x] `ml/common/metrics.py`: log loss, AUC, Brier, IC, chênh lệch nhóm, độ phủ khoảng, **danh mục mô phỏng sau phí + T+2**. — ✅ 08/12/2026: thêm `per_period`, `beats_share` (cổng ≥ 70% số tháng), `too_good` (AUC > 0,62 / |IC| > 0,15 → nghi rò rỉ). AUC tính **theo fold rồi lấy trung bình** — AUC gộp mọi fold bị lệch (feature ngẫu nhiên ~0,48). Danh mục mô phỏng ở `ml/common/backtest.py`: khớp ở giá đóng cửa phiên sau ngày ra điểm, T+2, không mua được khi trắng bên bán (`can_buy`), lọc GTGD 20 phiên, mã ngừng giao dịch 20 phiên thì bán ở giá cuối; phí 0,15% + trượt giá 0,1% mỗi chiều + thuế bán 0,1%. Chạy thử dữ liệu thật 2015–2026 (1.723 mã, top 10 ≥ 5 tỷ/phiên, cân lại 21 phiên): 4 giây; momentum 12-1 −8,1%/năm (2022: −69%), 10 mã ngẫu nhiên −1,1%/năm (phí cộng dồn 72% vì vòng quay 11 lần/năm), VN-Index +186% cả kỳ — kết quả từng năm đi cùng chiều thị trường, mô phỏng hợp lý. Đây là chạy thử hạ tầng, chưa phải kết luận về yếu tố.
+- [x] **Test chống rò rỉ:** feature ngẫu nhiên → AUC ≈ 0,5; cố ý cài feature tương lai → test phải bắt được. — ✅ `tests/ml/`: ngẫu nhiên AUC theo fold 0,495; feature tương lai AUC > 0,8 bị `too_good` gắn cờ; `ml/common/leakage.py` cắt dữ liệu tại vài mốc, tính lại feature, so với bản đầy đủ — bắt được `shift(-k)`, chuẩn hoá cả kỳ, mất dòng; điểm ngày s = lợi suất ngày s+1 không ăn được gì trong mô phỏng.
+- [x] Nhật ký nghiên cứu: mọi lần chạy ghi vào `reports/`. — ✅ `ml/common/research_log.py` → `reports/research/log.parquet` (tham số, chỉ số, ghi chú, commit git), `trial_count` để biết đã thử bao nhiêu lần, `write_report` → `reports/research/{tên}/{phiên bản}.md`.
+- [ ] `ml/common/dataset.py`: gộp giá toàn thị trường thành một bảng dọc (hiện đọc 1.723 file mất ~6 phút) — cần trước khi nghiên cứu yếu tố.
 
 **Tuần 2–4 — Nghiên cứu yếu tố (AR §9.2)**
 - [ ] `ml/research/`: công cụ phân nhóm theo yếu tố, báo cáo theo năm.
