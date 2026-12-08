@@ -255,8 +255,13 @@ def update(
 
 
 def resolve_tickers(groups: list[str] | None, tickers: list[str] | None, client: VciClient) -> list[str]:
+    from pipelines import symbols
+
     out: list[str] = []
     for group in groups or []:
+        if group.upper() == symbols.DELISTED:  # mã đã huỷ niêm yết (Vietcap: chỉ từ 2022)
+            out += symbols.delisted(client.all_symbols())
+            continue
         # Theo sàn: chỉ lấy cổ phiếu (mã 3 ký tự), bỏ ETF/quỹ như E1VFVN30, FUEVFVND
         out += [t for t in client.group(group) if len(t) == 3]
     if tickers:
@@ -270,7 +275,7 @@ def main(argv: list[str] | None = None) -> None:
     from core.log import setup_logging
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--group", nargs="*", help="Nhóm mã: VN30, VN100, HOSE, HNX, UPCOM (nhiều nhóm được)")
+    ap.add_argument("--group", nargs="*", help="Nhóm mã: VN30, VN100, HOSE, HNX, UPCOM, DELISTED (nhiều nhóm được)")
     ap.add_argument("--ticker", nargs="*", help="Danh sách mã")
     ap.add_argument("--full", action="store_true", help="Tải lại toàn bộ lịch sử")
     args = ap.parse_args(argv)

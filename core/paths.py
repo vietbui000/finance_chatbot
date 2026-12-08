@@ -96,6 +96,11 @@ def news_processed(ticker: str) -> str:
     return f"processed/news/{_ticker(ticker)}.parquet"
 
 
+def news_pdf_processed(ticker: str) -> str:
+    """Nội dung PDF đính kèm đã trích (lớp chữ / OCR) — bảng riêng, nối với processed/news qua news_id."""
+    return f"processed/news_pdf/{_ticker(ticker)}.parquet"
+
+
 def news_events(ticker: str) -> str:
     return f"processed/news_events/{_ticker(ticker)}.parquet"
 
@@ -115,6 +120,10 @@ def financials_items(ticker: str) -> str:
 def financials_state(ticker: str) -> str:
     """Lần tải gần nhất: mã băm nội dung, loại doanh nghiệp — để bỏ qua khi không có gì mới."""
     return f"processed/financials/state/{_ticker(ticker)}.json"
+
+
+# ---------- danh mục ----------
+SYMBOLS = "processed/reference/symbols.parquet"  # mọi cổ phiếu, kể cả đã huỷ niêm yết
 
 
 # ---------- features ----------

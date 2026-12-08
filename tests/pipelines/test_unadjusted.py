@@ -103,6 +103,33 @@ def test_future_events_are_ignored():
     np.testing.assert_allclose(r.prices["close"], raw, atol=0.01)
 
 
+def _pre_applied_market(apply_upcoming: bool):
+    """BID 08/12/2026: GDKHQ ngay sau phiên cuối; Vietcap có thể đã chia cả lịch sử cho f."""
+    adj, raw, dates = make_market(ACTIONS[:1])
+    ex = dates[-1] + pd.offsets.BDay(1)  # phiên GDKHQ chưa chốt nên chưa có trong dữ liệu
+    upcoming = action(str(ex.date()), CA.STOCK_DIVIDEND, ratio=0.18)
+    f = round(U.ref_factor(raw[-1], U.actions_by_day(pd.DataFrame([upcoming]))[ex]), U.ROUND)
+    if apply_upcoming:
+        adj = adj.assign(**{c: adj[c] * f for c in ("open", "high", "low", "close")})
+    return adj, raw, pd.DataFrame([ACTIONS[0], upcoming]), f
+
+
+def test_upcoming_event_already_applied_by_vietcap():
+    adj, raw, acts, f = _pre_applied_market(apply_upcoming=True)
+    r = U.rebuild(adj, acts, "HOSE")
+    assert r.verified_share > 0.99
+    np.testing.assert_allclose(r.prices["close"], raw, atol=0.01)
+    assert (r.events[0][1], r.events[0][2]) == (U.PREAPPLIED, f)
+
+
+def test_upcoming_event_not_yet_applied_is_left_alone():
+    adj, raw, acts, _ = _pre_applied_market(apply_upcoming=False)
+    r = U.rebuild(adj, acts, "HOSE")
+    assert r.verified_share > 0.99
+    np.testing.assert_allclose(r.prices["close"], raw, atol=0.01)
+    assert all(status != U.PREAPPLIED for _, status, _ in r.events)
+
+
 def test_exchange_history_from_move_and_delisting():
     acts = pd.DataFrame(
         [
@@ -221,3 +248,47 @@ def test_source_skipping_one_same_day_event_is_detected():
     assert r.events[0][1] == U.PARTIAL
     assert r.prices["verified"].all()
     np.testing.assert_allclose(r.prices["close"], raw, atol=0.01)
+
+
+def test_exchange_overrides_replace_wrong_source_exchange():
+    dates = pd.to_datetime(["2014-02-05", "2019-05-23", "2019-05-31"]).to_numpy()
+    exch = np.array(["HOSE", "HOSE", "UPCOM"], dtype=object)
+    spans = [{"exchange": "HNX", "until": "2019-05-24", "reason": "giá theo biên độ HNX"}]
+    assert list(U.apply_overrides(dates, exch, spans)) == ["HNX", "HNX", "UPCOM"]
+    spans = [{"exchange": "HNX", "since": "2019-01-01", "until": "2019-05-24", "reason": "x"}]
+    assert list(U.apply_overrides(dates, exch, spans)) == ["HOSE", "HNX", "UPCOM"]
+
+
+def test_override_config_is_valid_and_requires_reason(tmp_path):
+    assert U.load_overrides()["DCS"][0]["exchange"] == "HNX"  # file thật đọc được
+    bad = tmp_path / "o.yaml"
+    bad.write_text("ABC:\n  - exchange: HNX\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="reason"):
+        U.load_overrides(bad)
+
+
+def test_rebuild_uses_overrides_for_limits():
+    dates = pd.bdate_range("2018-03-01", periods=3)
+    adj = pd.DataFrame(
+        {"date": dates, "open": 10_000.0, "high": 11_000.0, "low": 10_000.0, "close": [10_000.0, 10_900.0, 10_900.0]}
+    )  # +9%: vượt HOSE ±7%, trong HNX ±10%
+    hose = U.rebuild(adj, None, "HOSE")
+    hnx = U.rebuild(adj, None, "HOSE", [{"exchange": "HNX", "reason": "x"}])
+    assert len(U.outside_band(hose.prices)) == 1 and U.outside_band(hnx.prices).empty
+
+
+def test_reference_snap_is_stable_under_float_noise():
+    # BID 07/08/2014: 14.750 đ đúng nửa bước giá HOSE cũ (100 đ); sai số ± vài phần nghìn đồng
+    # từ hệ số điều chỉnh không được làm giá tham chiếu (và trần/sàn) đổi giữa hai lần chạy.
+    ex = np.array(["HOSE", "HOSE"], dtype=object)
+    d = pd.to_datetime(["2014-08-07", "2014-08-07"]).to_numpy()
+    out = U._snap(np.array([14_750.004455, 14_749.998245]), ex, d)
+    assert out[0] == out[1]
+    assert out[0] == 14_800.0  # nửa bước làm tròn lên như sở
+
+
+def test_reference_half_tick_rounds_up_like_exchange():
+    # MWG 16/06/2022 chia 1:1: tham chiếu 147.700 / 2 = 73.850 → 73.900 (trần 79.000, phiên đó tăng trần)
+    ex = np.array(["HOSE"], dtype=object)
+    d = pd.to_datetime(["2022-06-16"]).to_numpy()
+    assert U._snap(np.array([73_850.0]), ex, d)[0] == 73_900.0

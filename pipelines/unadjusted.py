@@ -15,7 +15,7 @@ Phát hành ESOP, riêng lẻ, sáp nhập... không điều chỉnh.
    — các đoạn cũ hơn được kiểm tra độc lập.
 
 Sàn của từng giai đoạn suy từ sự kiện chuyển sàn (vd. VIX: HNX → HOSE 01/2021) — bước giá
-và biên độ theo sàn lúc đó.
+và biên độ theo sàn lúc đó. Nguồn ghi sai sàn → sửa tay trong `config/exchange_overrides.yaml`.
 
 Kết quả processed/prices_unadjusted/{MÃ}.parquet:
     date, open, high, low, close (gốc), adj_close, factor (adj = gốc × factor), exchange,
@@ -33,11 +33,15 @@ import logging
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 
 from core import paths
+from core.config import ROOT_DIR
 from core.storage import Storage, get_storage
 from pipelines import corporate_actions as CA
 
@@ -53,6 +57,10 @@ MAX_PARTS = 4  # thử bỏ bớt sự kiện cùng ngày khi có tối đa ch�
 BANDS = {"HOSE": 0.07, "HNX": 0.10}
 BAND_SINCE = pd.Timestamp("2014-01-01")
 HALT_DAYS = 30  # phiên sau khoảng nghỉ dài hơn (ngày lịch) có biên độ riêng → không gắn cờ
+# Vietcap điều chỉnh lịch sử ngay từ sáng ngày GDKHQ, trước khi phiên đó chốt (BID 08/12/2026):
+# sự kiện có GDKHQ trong chừng này ngày lịch sau phiên cuối có thể đã được áp.
+PREAPPLIED_DAYS = 7
+PREAPPLIED = "Vietcap đã áp trước phiên GDKHQ"
 # HOSE đổi bước giá khi chuyển hệ thống giao dịch 12/09/2016 (kiểm trên dữ liệu: trước ngày này
 # mọi giá < 10.000 đ đều là bội số 100 đ). Trước đó: < 50.000 đ: 100; < 100.000 đ: 500; còn lại 1.000.
 HOSE_NEW_TICKS_SINCE = pd.Timestamp("2016-09-12")
@@ -241,16 +249,53 @@ def exchange_history(dates: np.ndarray, actions: pd.DataFrame | None, current: s
     return out
 
 
-def rebuild(adj: pd.DataFrame, actions: pd.DataFrame | None, exchange: str | None) -> Rebuild:
+OVERRIDES_FILE = ROOT_DIR / "config" / "exchange_overrides.yaml"
+EXCHANGES = ("HOSE", "HNX", "UPCOM")
+
+
+@lru_cache(maxsize=4)
+def load_overrides(path: Path = OVERRIDES_FILE) -> dict[str, list[dict]]:
+    """{mã: [{exchange, since, until, reason}]} — sàn sửa tay khi nguồn ghi sai."""
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) if Path(path).exists() else None
+    out: dict[str, list[dict]] = {}
+    for ticker, spans in (data or {}).items():
+        for sp in spans:
+            if sp.get("exchange") not in EXCHANGES or not sp.get("reason"):
+                raise ValueError(f"{ticker}: cần exchange (HOSE/HNX/UPCOM) và reason — {sp}")
+            out.setdefault(str(ticker).upper(), []).append(sp)
+    return out
+
+
+def apply_overrides(dates: np.ndarray, exch: np.ndarray, spans: list[dict]) -> np.ndarray:
+    out = exch.copy()
+    for sp in spans:
+        m = np.ones(len(dates), dtype=bool)
+        if sp.get("since"):
+            m &= dates >= np.datetime64(pd.Timestamp(sp["since"]))
+        if sp.get("until"):
+            m &= dates < np.datetime64(pd.Timestamp(sp["until"]))
+        out[m] = sp["exchange"]
+    return out
+
+
+def rebuild(
+    adj: pd.DataFrame,
+    actions: pd.DataFrame | None,
+    exchange: str | None,
+    overrides: list[dict] | None = None,
+) -> Rebuild:
     """Giá gốc từ bảng giá điều chỉnh (date, open, high, low, close) và sự kiện quyền.
 
-    `exchange` là sàn hiện tại; sàn các giai đoạn trước suy từ sự kiện chuyển sàn.
+    `exchange` là sàn hiện tại; sàn các giai đoạn trước suy từ sự kiện chuyển sàn,
+    rồi ghi đè bằng `overrides` (sàn sửa tay, xem `load_overrides`).
     """
     df = adj.sort_values("date").reset_index(drop=True)
     dates = pd.to_datetime(df["date"]).to_numpy()
     close = df["close"].to_numpy(dtype=float)
     n = len(df)
     exch = exchange_history(dates, actions, exchange)
+    if overrides:
+        exch = apply_overrides(dates, exch, overrides)
     factor = np.ones(n)
     seg_ok = np.zeros(n, dtype=bool)
     events: list[tuple[str, str, float]] = []
@@ -259,6 +304,21 @@ def rebuild(adj: pd.DataFrame, actions: pd.DataFrame | None, exchange: str | Non
     ex_days = [d for d in sorted(acts, reverse=True) if n and dates[0] < d.to_datetime64() <= dates[-1]]
     # Các đoạn giá nằm giữa hai ngày GDKHQ liên tiếp; đoạn mới nhất từ ex_days[0] tới cuối.
     c = 1.0  # tích các f của những sự kiện mới hơn đoạn đang xét
+
+    # Sự kiện sắp tới (GDKHQ sau phiên cuối vài ngày): Vietcap có thể đã chia cả lịch sử cho f.
+    # Thử "chưa áp" trước — giá đoạn cuối nằm trên bước giá thì giữ nguyên (trường hợp thường gặp).
+    if n:
+        last = pd.Timestamp(dates[-1])
+        soon = [d for d in sorted(acts) if last < d <= last + pd.Timedelta(days=PREAPPLIED_DAYS)]
+        tail = close[-FIT_ROWS:]
+        for d in soon:
+            if len(tail) < FIT_MIN_ROWS or fit(tail / c, exch[-FIT_ROWS:], 1.0) >= FIT_MIN:
+                break
+            f, status, _ = _choose(tail / c, close[-1] / c, acts[d], exch[-FIT_ROWS:])
+            if status in (FORMULA, PARTIAL, SEARCHED):
+                c *= f
+                events.append((str(d.date()), PREAPPLIED, f))
+                log.debug("GDKHQ %s: %s (f=%.4f)", d.date(), PREAPPLIED, f)
 
     def mark(lo: np.datetime64 | None, hi: np.datetime64 | None, ok: bool) -> None:
         m = np.ones(n, dtype=bool)
@@ -273,7 +333,7 @@ def rebuild(adj: pd.DataFrame, actions: pd.DataFrame | None, exchange: str | Non
     first_lo = ex_days[0].to_datetime64() if ex_days else None
     m_new = dates >= first_lo if first_lo is not None else np.ones(n, dtype=bool)
     newest, newest_ex = close[m_new][-FIT_ROWS:], exch[m_new][-FIT_ROWS:]
-    mark(first_lo, None, len(newest) < FIT_MIN_ROWS or fit(newest, newest_ex, 1.0) >= FIT_MIN)
+    mark(first_lo, None, len(newest) < FIT_MIN_ROWS or fit(newest, newest_ex, c) >= FIT_MIN)
 
     for i, ex in enumerate(ex_days):
         exn = ex.to_datetime64()
@@ -312,8 +372,13 @@ def _ceil_tick(x: np.ndarray, exchange: np.ndarray, dates: np.ndarray) -> np.nda
 
 
 def _snap(x: np.ndarray, exchange: np.ndarray, dates: np.ndarray) -> np.ndarray:
+    # Làm tròn 0,01 đ trước: giá đúng nửa bước không được lật chiều theo sai số dấu phẩy động
+    # (±0,005 đ) — chạy lại phải cho cùng giá tham chiếu. Nửa bước làm tròn **lên** như sở
+    # (MWG 16/06/2022 chia 1:1: 147.700 / 2 = 73.850 → tham chiếu 73.900, trần 79.000);
+    # np.round làm tròn nửa về số chẵn (73.800) là sai.
+    x = np.round(np.asarray(x, dtype=float), 2)
     t = limit_tick(x, exchange, dates)
-    return np.round(x / t) * t
+    return np.floor(x / t + 0.5) * t
 
 
 def add_limits(df: pd.DataFrame, acts: dict[pd.Timestamp, dict], exchange: np.ndarray) -> pd.DataFrame:
@@ -407,13 +472,14 @@ def update(
 ) -> UpdateReport:
     storage = storage or get_storage()
     exchanges = exchanges or {}
+    overrides = load_overrides()
     report = UpdateReport()
 
     def one(t: str) -> tuple[str, Rebuild | None]:
         key = paths.price_processed(t)
         if not storage.exists(key):
             return t, None
-        r = rebuild(storage.read_parquet(key), CA.load(t, storage), exchanges.get(t))
+        r = rebuild(storage.read_parquet(key), CA.load(t, storage), exchanges.get(t), overrides.get(t))
         storage.write_parquet(paths.price_unadjusted(t), r.prices)
         return t, r
 

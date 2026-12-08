@@ -73,6 +73,18 @@ class VciClient(ApiClient):
             raise VciError(f"Phản hồi lạ cho nhóm {name}: {str(data)[:200]}")
         return sorted({row["symbol"] for row in data if row.get("symbol")})
 
+    def all_symbols(self) -> pd.DataFrame:
+        """Mọi mã Vietcap biết, kể cả đã huỷ niêm yết (board DELISTED — chỉ gồm mã huỷ từ 2022).
+
+        Cột: symbol, type (STOCK, CW, ETF, BOND...), board (HSX, HNX, UPCOM, DELISTED, BOND),
+        name, short_name, icb_code2.
+        """
+        data = self._request("GET", "price/symbols/getAll")
+        if not isinstance(data, list):
+            raise VciError(f"Phản hồi lạ cho danh sách mã: {str(data)[:200]}")
+        df = pd.DataFrame(data, columns=["symbol", "type", "board", "organName", "organShortName", "icbCode2"])
+        return df.rename(columns={"organName": "name", "organShortName": "short_name", "icbCode2": "icb_code2"})
+
     def ohlcv(
         self,
         symbols: Iterable[str],

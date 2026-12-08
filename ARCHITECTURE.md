@@ -118,7 +118,7 @@ pipelines/                 # CUỐI NGÀY
   indices.py       # VN-Index, VN30, chỉ số ngành
   foreign_flow.py  # giao dịch khối ngoại (nếu nguồn có)
   news.py          # SSI + công bố thông tin → dedup → processed/news
-  news_pdf.py      # tải PDF → trích xuất (text / OCR) → processed/news
+  news_pdf.py      # tải PDF → trích xuất (text / OCR) → processed/news_pdf
   financials.py    # BCTC → chuẩn hoá, kèm ngày công bố
   corporate_actions.py  # sự kiện quyền, niêm yết, chuyển sàn (Vietcap IQ) → processed/corporate_actions
   unadjusted.py    # dựng lại giá gốc + cờ trần/sàn → processed/prices_unadjusted
@@ -218,7 +218,7 @@ raw/                                    # dữ liệu gốc, bất biến
   intraday/{YYYY-MM-DD}/bars_1m.parquet # nến 1 phút dồn từ SQLite lúc 15:30
   news/ssi/{TICKER}/{YYYY-MM-DD}.json
   news/disclosure/{exchange}/{YYYY-MM-DD}.json
-  news/pdf/{TICKER}/{news_id}.pdf
+  news/pdf/{TICKER}/{news_id}.pdf       # chỉ khi chạy news_pdf --keep-pdf (~44 GB cho 3 năm)
   financials/{TICKER}/{YYYY-MM-DD}.json.gz  # phản hồi gốc, chỉ ghi khi nguồn đổi số liệu
   corporate_actions/{TICKER}/{YYYY-MM-DD}.json.gz  # sự kiện gốc + giá quyền mua, chỉ ghi khi đổi
 
@@ -229,6 +229,7 @@ processed/
   foreign_flow/{TICKER}.parquet
   corporate_actions/{TICKER}.parquet
   news/{TICKER}.parquet
+  news_pdf/{TICKER}.parquet             # nội dung PDF đính kèm (lớp chữ / OCR), nối qua news_id
   news_events/{TICKER}.parquet
   event_stats.parquet
   financials/{report}/{period}/{TICKER}.parquet  # report: balance_sheet, income_statement, cash_flow, note, ratio
@@ -265,7 +266,8 @@ duckdb.sql("SELECT ticker, date, adj_close FROM 'data/processed/prices/*.parquet
 | Bảng | Cột |
 |---|---|
 | `processed/prices` | `ticker, date, open, high, low, close, adj_close, volume, value, return_1d, hit_ceiling, hit_floor` |
-| `processed/news` | `news_id, ticker, title, content, source, published_at, url, pdf_url, pdf_sha256, content_source, extract_quality, credibility_score, credibility_tier, event_type, received_at` |
+| `processed/news` | `news_id, ticker, title, content, source, source_code, category, published_at, updated_at, url, pdf_url, pdf_urls, content_source, received_at, news_type, news_group` (độ tin cậy, loại sự kiện: GĐ 3/8) |
+| `processed/news_pdf` | `news_id, ticker, pdf_url, status, error, attempts, pdf_sha256, pdf_bytes, pages_total, pages_read, ocr_pages, content_source, extract_quality, text, engine, processed_at` — bảng riêng vì `news.merge` ghi lại file tin mỗi lần cập nhật |
 | `processed/news_events` | `news_id, ticker, event_type, event_magnitude, event_day, car_pre_5, ar_0, car_0_1, car_0_3, car_0_5, car_z_3, abn_volume, overlapping_events, truncated` |
 | `predictions/*` | `model_version, horizon, ticker, as_of, target_date, prob_up, prob_flat, prob_down, q10, q50, q90, rank_pct, confidence, abstained, shown_to_user, actual_return` |
 | `processed/financials` | mỗi dòng một kỳ: `year, [quarter], period_end, published_date, published_estimated, source_created_at, source_updated_at, <mã chỉ tiêu: isa3, bsa53…>`; tên chỉ tiêu ở `financials/items` (`report, item_id, item, item_en, level, parent`) |
@@ -417,18 +419,21 @@ Khoảng **80% tin** có file PDF đính kèm. PDF là bằng chứng gốc củ
 ### 6.1 Trích xuất nội dung PDF
 
 ```
-PDF
- ├─ 1. pdfplumber đọc lớp chữ ─ có chữ (≥ ~100 ký tự/trang) → content_source = "pdf_text"
- └─ 2. trang không có chữ (bản scan) → pdf2image + OCR tiếng Việt → content_source = "pdf_ocr"
-       └─ 3. chấm extract_quality (0–1): tỉ lệ từ tiếng Việt hợp lệ, ký tự lạ, độ dài
+PDF (3 trang đầu) — pipelines/cleaning/pdf_extractor.py
+ ├─ 1. pypdfium2 đọc lớp chữ ─ ≥ 100 ký tự, có dấu tiếng Việt, không phải font TCVN3/VNI → trang "text"
+ └─ 2. còn lại → render 300 DPI → OCR Tesseract `vie` → trang "ocr"
+       │   (độ tin cậy < 60 → thử xoay trang, giữ bản tốt hơn: bản scan lộn ngược)
+       └─ 3. content_source = "pdf_ocr" nếu có trang OCR, "pdf_text" nếu toàn lớp chữ, "pdf_empty"
+             extract_quality (0–1) = trang chữ 1, trang OCR = độ tin cậy/100, giảm nếu < 200 ký tự
              < 0.5 → vẫn lưu, nhưng không dùng làm feature cho model
 ```
 
 - Xử lý **theo từng trang**: một file có thể có trang chữ và trang scan lẫn lộn.
-- OCR: bắt đầu với Tesseract (`vie`); nếu chất lượng dấu tiếng Việt chưa đạt thì thử PaddleOCR / VietOCR. Bộ OCR bọc sau một interface để thay được.
+- Thực tế (mẫu 200 PDF, 12/2026): ~95% PDF tin quan trọng là bản scan hoặc có lớp chữ mất dấu → **OCR là đường chính**. Tesseract `vie`: CER 3,7% (`scripts/ocr_cer.py`), ~3,2 s/trang/luồng; `vie+eng` kém hơn. Chữ viết tay (số công văn, ngày ký) không đọc được.
+- Bộ OCR bọc sau interface `OcrEngine` để thay bằng VietOCR / PaddleOCR nếu cần.
 - **Trong phiên:** PDF có lớp chữ xử lý ngay (vài giây). PDF scan cần OCR → gửi cảnh báo trước với tier tạm thời dựa trên nguồn, cập nhật nội dung khi OCR xong.
 - **Idempotent:** đã có `news_id` + `pdf_sha256` thì bỏ qua.
-- Giới hạn: bỏ qua file > 50 trang hoặc > 20MB (ghi log), timeout mỗi file.
+- Giới hạn: chỉ đọc 3 trang đầu; bỏ qua file > 50 MB (ghi log; mẫu 200 PDF lớn nhất 26 MB); timeout OCR mỗi trang 60 s.
 - Bảng số trong PDF BCTC **không** trích xuất — số liệu tài chính lấy từ `pipelines/financials`.
 
 ### 6.2 Chấm điểm độ tin cậy
@@ -437,7 +442,7 @@ OCR đọc được **nội dung**, nhưng không chứng minh được văn b�
 
 | Tín hiệu | Điểm | Cách kiểm tra |
 |---|---|---|
-| PDF từ domain chính thức (sở GDCK, UBCKNN, website doanh nghiệp) | cao | so domain của `pdf_url` với `config/trusted_sources.yaml` |
+| Tin từ kênh công bố chính thức (sở GDCK, UBCKNN, VSD) | cao | tên nguồn **và** domain của link bài gốc (`url`) khớp `config/trusted_sources.yaml`. Không dùng domain `pdf_url`: PDF tin HOSE/HNX là bản sao trên máy chủ FiinGroup/StoxPlus |
 | Có PDF và trích xuất được nội dung | + | `content_source ∈ {pdf_text, pdf_ocr}`, `extract_quality ≥ 0.5` |
 | Nội dung PDF khớp tiêu đề (mã CK, tên công ty, từ khoá) | + | so khớp mờ |
 | Con số trong tin khớp dữ liệu BCTC | + | đối chiếu `processed/financials` |
@@ -445,9 +450,11 @@ OCR đọc được **nội dung**, nhưng không chứng minh được văn b�
 
 | Tier | Ý nghĩa | Hiển thị |
 |---|---|---|
-| `official` | Công bố thông tin chính thức, có PDF từ nguồn chính thức | ✅ Chính thức |
+| `official` | Đăng trên kênh công bố thông tin chính thức (không cần chờ đọc PDF) | ✅ Chính thức |
 | `verified` | Có PDF, nội dung khớp tiêu đề, nguồn ngoài whitelist | 🟢 Có tài liệu |
 | `unverified` | Không có PDF hoặc không đọc được | ⚪ Chưa xác minh |
+
+- Thực hiện: `pipelines/credibility.py` — `assess()` cho từng tin (dùng lại trong phiên), `annotate()` cho cả bảng; mỗi tin kèm `tier_reason` và `doc_match` (nội dung PDF có nhắc mã CK / tên công ty không — soát PDF đính nhầm cả với tin ✅). Tier tính lúc đọc, không lưu bảng riêng. Đối chiếu con số với BCTC: chưa làm (GĐ 8).
 
 - Model chỉ dùng tin tier `official` / `verified`. Cảnh báo đẩy cho người dùng mặc định chỉ gửi tin ✅.
 - Luật chấm điểm **đơn giản, giải thích được** — không dùng model đen hộp.
@@ -863,8 +870,8 @@ Thiết kế **cố ý bắt đầu đơn giản**; trên thị trường tài c
 ## 12. Phụ thuộc, hạ tầng & chi phí
 
 - **Không dùng `vnstock`/`vnstock3`/`vnai`:** PyPI đã cách ly các gói này từ 24/09/2026 để rà soát bảo mật, và `vnai` thu thập thông tin máy rồi gửi về máy chủ của họ. Thay bằng `sources/vci.py` gọi thẳng API công khai của Vietcap qua `httpx`.
-- Thư viện chính: `python-telegram-bot`, `apscheduler`, `pydantic-settings`, `pandas`, `pyarrow`, `duckdb`, `pandas-ta`, `scikit-learn`, `lightgbm`, `optuna`, `shap`, `mplfinance`, `rapidfuzz`, `pdfplumber`, `pytesseract`, `pdf2image`, `httpx`, `websockets`. `minio` chỉ cần khi dùng backend MinIO. SQLite có sẵn trong Python.
-- Phần mềm hệ thống: **Tesseract OCR** (`vie`), **Poppler**. Cấu hình qua `TESSERACT_CMD`, `POPPLER_PATH` trên Windows.
+- Thư viện chính: `python-telegram-bot`, `apscheduler`, `pydantic-settings`, `pandas`, `pyarrow`, `duckdb`, `pandas-ta`, `scikit-learn`, `lightgbm`, `optuna`, `shap`, `mplfinance`, `rapidfuzz`, `pypdfium2`, `pytesseract`, `httpx`, `websockets`. `minio` chỉ cần khi dùng backend MinIO. SQLite có sẵn trong Python.
+- Phần mềm hệ thống: **Tesseract OCR** (`vie`, tessdata_best). Không cần Poppler: `pypdfium2` vừa đọc lớp chữ vừa render trang. Trên Windows đặt `TESSERACT_CMD` nếu `tesseract` không có trong PATH.
 - **Không bắt buộc Docker.** `docker-compose.yml` chỉ giữ MinIO, là tuỳ chọn, dùng để sao lưu hoặc đọc dữ liệu cũ.
 - Tách `requirements.txt` và `requirements-dev.txt`. Không cài torch/transformers cho tới khi thực sự cần. Ghim phiên bản mọi thư viện.
 

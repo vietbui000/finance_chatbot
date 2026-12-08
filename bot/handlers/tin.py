@@ -17,6 +17,11 @@ log = logging.getLogger(__name__)
 
 USAGE = "Gõ mã cổ phiếu sau lệnh, ví dụ: <code>/tin FPT</code>"
 N_ITEMS = 8
+LEGEND = (
+    "✅ công bố chính thức trên kênh của Sở giao dịch · "
+    "🟢 có tài liệu PDF đúng công ty · "
+    "⚪ chưa xác minh (báo chí, không kèm tài liệu)"
+)
 
 
 def _a(url: str, text: str) -> str:
@@ -29,14 +34,13 @@ def news_text(ticker: str, items: list[news.NewsItem]) -> str:
         return f"📰 Chưa có tin nào của <b>{ticker}</b> trong dữ liệu."
     lines = [f"📰 <b>{ticker}</b> — {len(items)} tin mới nhất", ""]
     for it in items:
-        badge = "🏛" if it.official else "📄"
         title = html.escape(it.title)
         title = _a(it.url, title) if it.url else title
         links = f" · {_a(it.pdf_url, '📎 PDF')}" if it.pdf_url else ""
-        lines.append(f"{badge} <i>{it.published_at:%d/%m/%Y %H:%M}</i> · {html.escape(it.source)}{links}")
+        lines.append(f"{it.badge} <i>{it.published_at:%d/%m/%Y %H:%M}</i> · {html.escape(it.source)}{links}")
         lines.append(title)
         lines.append("")
-    lines += ["🏛 công bố chính thức của Sở giao dịch · 📄 báo chí / nguồn khác", wording.DISCLAIMER]
+    lines += [LEGEND, wording.DISCLAIMER]
     text = "\n".join(lines)
     return text if len(text) <= 4096 else news_text(ticker, items[:-1])
 

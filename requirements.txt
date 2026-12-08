@@ -12,3 +12,8 @@ mplfinance==0.12.10b0
 matplotlib==3.10.9
 SQLAlchemy==2.0.49
 psycopg[binary]==3.3.9
+# GĐ3 — PDF tin tức: lớp chữ + render bằng pdfium (không cần Poppler), OCR Tesseract
+pypdfium2==5.8.0
+pytesseract==0.3.13
+Pillow==12.2.0
+rapidfuzz==3.14.5
