@@ -89,8 +89,9 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 - [ ] `pipelines/prices.py`: OHLCV, dedup, **giá điều chỉnh** (`adj_close`), cờ trần/sàn.
 - [ ] `pipelines/corporate_actions.py`, `pipelines/indices.py` (VN-Index, VN30, chỉ số ngành).
 - [ ] `pipelines/foreign_flow.py` — nếu nguồn có dữ liệu khối ngoại.
-- [ ] `pipelines/news.py`: SSI + công bố thông tin, dedup, giờ công bố chuẩn múi giờ; phân loại sơ bộ theo từ khoá tiêu đề (`config/news_types.yaml`) để quyết định có tải PDF hay không. — ✅ phần SSI (nhập tin cũ, tải tin mới); còn: công bố thông tin của sở, phân loại từ khoá.
-  - ✅ 07/12/2026: SSI xong — 540.661 tin, 1.664 mã, 02/2019 → nay (500k nhập từ dữ liệu cũ + 40k tải mới), 58% có link PDF. **Lỗ hổng 2021 nằm ở chính SSI** (~5–25 tin/mã/nửa năm) → cần nguồn công bố thông tin HOSE/HNX (GĐ 3). Còn thiếu: phân loại theo từ khoá tiêu đề.
+- [ ] `pipelines/news.py`: SSI + công bố thông tin, dedup, giờ công bố chuẩn múi giờ; phân loại sơ bộ theo từ khoá tiêu đề (`config/news_types.yaml`) để quyết định có tải PDF hay không. — ✅ phần SSI (nhập tin cũ, tải tin mới), phân loại từ khoá; còn: công bố thông tin của sở.
+  - ✅ 07/12/2026: SSI xong — 540.661 tin, 1.664 mã, 02/2019 → nay (500k nhập từ dữ liệu cũ + 40k tải mới), 58% có link PDF. **Lỗ hổng 2021 nằm ở chính SSI** (~5–25 tin/mã/nửa năm) → cần nguồn công bố thông tin HOSE/HNX (GĐ 3).
+  - ✅ 08/12/2026: phân loại theo tiêu đề (`pipelines/news_types.py`, `config/news_types.yaml`): 20 loại, 4 nhóm (quan trọng → tải PDF, trung bình → giữ link, hành chính/tự sinh → không tải); tiêu đề không khớp thì theo mã danh mục SSI. Chấm tay 2 mẫu ngẫu nhiên × 200 tin: 94,5% và 93% đúng loại (trước khi sửa lỗi từ mỗi mẫu). Toàn bộ 540.661 tin: 32% tín hiệu SSI tự sinh (không tiêu đề), 27% quan trọng, 25% trung bình, 15% hành chính, 2% chưa rõ loại. Tin quan trọng có PDF: 107k (52k trong 3 năm gần nhất) — quy mô tải PDF cho GĐ 3.
 - [x] `pipelines/financials.py`: BCTC năm + quý, **kèm ngày công bố** — ✅ VN30: 4 báo cáo + chỉ số tài chính, nguồn Vietcap IQ, lưu trên MinIO. Nguồn **chỉ có từ 2018** (không đạt mốc ~2015; cần nguồn khác nếu muốn xa hơn).
 - [ ] Danh sách mã gồm cả **mã đã huỷ niêm yết**.
 - [ ] `scripts/data_quality_report.py`: ngày thiếu, giá âm/0, nhảy giá > biên độ, trùng lặp.

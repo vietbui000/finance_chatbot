@@ -1,0 +1,395 @@
+# Phân loại sơ bộ tin doanh nghiệp theo tiêu đề — đọc bởi pipelines/news_types.py
+# (ARCHITECTURE §4.4 "Lọc theo loại tin", §9.7 event_type).
+#
+# - Từ khoá viết có dấu cho dễ đọc; khi so khớp, cả tiêu đề lẫn từ khoá đều được bỏ dấu,
+#   chữ thường, chỉ giữ chữ và số, khớp theo **nguyên từ** ("kiện" không khớp "ý kiến").
+# - Quy tắc xét **theo thứ tự**, quy tắc đầu tiên khớp thắng → đặt cụm cụ thể trước cụm chung
+#   (vd. "hợp đồng kiểm toán" là hành chính, phải đứng trước "hợp đồng" của nhóm hợp đồng lớn).
+# - Không quy tắc nào khớp → dùng `categories` (mã danh mục của SSI) → không có nữa thì `other`.
+# - Tiêu đề trống (tín hiệu kỹ thuật SSI tự sinh: tsig*, pv*, mkt*, fa*...) → `auto`.
+# - Sửa file này xong: `python -m pipelines.news classify` để phân loại lại toàn bộ tin đã có.
+
+# Nhóm → xử lý PDF: download (tải và đọc), link (chỉ giữ link, đọc khi cần), none (không tải)
+groups:
+  important: download
+  medium: link
+  admin: none
+  auto: none
+
+rules:
+  # ---- Hành chính: cụm cụ thể, phải đứng trước các nhóm khác ----
+  - type: warrant # chứng quyền có bảo đảm do CTCK phát hành trên cổ phiếu cơ sở
+    group: admin
+    keywords: [chứng quyền, CW]
+  # Cảnh báo, kiểm soát, hạn chế, đình chỉ, huỷ niêm yết bắt buộc — đứng trước admin
+  # ("Giải trình lộ trình khắc phục tình trạng chứng khoán bị cảnh báo" là tin cảnh báo).
+  - type: trading_status
+    group: important
+    keywords:
+      - diện cảnh báo
+      - diện kiểm soát
+      - diện hạn chế
+      - hạn chế giao dịch
+      - đình chỉ giao dịch
+      - tạm ngừng giao dịch
+      - trạng thái chứng khoán
+      - kiểm soát đặc biệt
+      - hủy niêm yết bắt buộc
+      - huỷ niêm yết bắt buộc
+      - hủy bắt buộc
+      - huỷ bắt buộc
+      - bị cảnh báo
+      - khắc phục tình trạng
+      - tình trạng chứng khoán
+      - tạm dừng giao dịch
+      - không đủ điều kiện giao dịch ký quỹ
+      - chứng khoán không đủ điều kiện
+      - không đáp ứng điều kiện công ty đại chúng
+      - giao dịch ký quỹ
+      - bị hủy niêm yết
+      - bị huỷ niêm yết
+      - bị hủy bỏ niêm yết
+      - bị huỷ bỏ niêm yết
+      - khả năng bị hủy
+      - khả năng bị huỷ
+      - xem xét hủy niêm yết
+      - xem xét huỷ niêm yết
+  - type: audit_qualified
+    group: important
+    keywords:
+      - ngoại trừ
+      - từ chối đưa ra ý kiến
+      - không đưa ra ý kiến
+      - ý kiến trái ngược
+      - vấn đề cần nhấn mạnh
+      - cần nhấn mạnh
+      - hoạt động liên tục
+  - type: buyback
+    group: important
+    keywords: [cổ phiếu quỹ]
+  # Giao dịch cổ phiếu của người nội bộ/cổ đông lớn — trước admin, vì người được uỷ quyền CBTT cũng
+  # giao dịch ("Người được ủy quyền CBTT - đăng ký bán 83.421 CP"); sau buyback ("đăng ký bán cổ phiếu quỹ").
+  # Chấp thuận đăng ký giao dịch cổ phiếu (lên UPCOM) không phải giao dịch nội bộ.
+  - type: listing
+    group: medium
+    keywords:
+      - chấp thuận đăng ký giao dịch
+      - đăng ký giao dịch cổ phiếu
+  - type: insider_trade
+    group: important
+    keywords:
+      - đăng ký mua
+      - đăng ký bán
+      - đã mua
+      - đã bán
+      - bán hết
+      - mua hết
+      - bán toàn bộ cổ phiếu
+      - người nhà
+  - type: admin
+    group: admin
+    keywords:
+      - hợp đồng kiểm toán
+      - lựa chọn đơn vị kiểm toán
+      - lựa chọn công ty kiểm toán
+      - chọn đơn vị kiểm toán
+      - lựa chọn tổ chức kiểm toán
+      - đơn vị kiểm toán
+      - dịch vụ kiểm toán
+      - công ty kiểm toán
+      - đính chính
+      - cải chính
+      - giải trình
+      - báo cáo quản trị
+      - báo cáo tình hình quản trị
+      - quản trị công ty
+      - đăng ký kinh doanh
+      - đăng ký doanh nghiệp
+      - ĐKKD
+      - ĐKDN
+      - điều lệ công ty
+      - điều lệ tổng công ty
+      - điều lệ tổ chức
+      - điều lệ ngân hàng
+      - điều lệ sửa đổi
+      - sửa đổi điều lệ
+      - bổ sung điều lệ
+      - sửa đổi bổ sung điều lệ
+      - điều lệ và
+      - quy chế
+      - báo cáo thường niên
+      - báo cáo phát triển bền vững
+      - sở hữu nước ngoài tối đa
+      - tỷ lệ sở hữu nước ngoài
+      - tỉ lệ sở hữu nước ngoài
+      - người được ủy quyền công bố thông tin
+      - người được uỷ quyền công bố thông tin
+      - người phụ trách quản trị
+      - thay đổi người có liên quan
+      - sử dụng vốn
+      - sử dụng tiền thu được
+      - đăng ký hoạt động
+      - chi nhánh
+      - văn phòng đại diện
+      - địa điểm kinh doanh
+      - giấy phép thành lập
+      - người công bố thông tin
+      - thông tin liên hệ
+      - hóa đơn
+      - hoá đơn
+      - đăng ký chứng khoán
+      - có quyền biểu quyết
+      - sở hữu tối đa
+      - sở hữu của nhà đầu tư nước ngoài
+      - con dấu
+      - trụ sở
+      - địa chỉ
+      - website
+      - mẫu dấu
+      - thành viên lưu ký
+      - lịch nghỉ
+
+  # ---- Quan trọng ----
+  - type: penalty
+    group: important
+    keywords:
+      - xử phạt
+      - vi phạm hành chính
+      - xử lý vi phạm
+      - vi phạm
+      - truy thu
+      - cưỡng chế
+      - phạt tiền
+      - bị phạt
+      - nhắc nhở
+  - type: legal
+    group: important
+    keywords:
+      - khởi tố
+      - tòa án
+      - toà án
+      - phá sản
+      - điều tra
+      - tạm giam
+      - bị bắt
+      - bắt giữ
+      - thi hành án
+      - tranh chấp
+      - khởi kiện
+      - vụ án
+      - phong tỏa
+      - phong toả
+      - bản án
+      - trọng tài
+      - phán quyết
+  - type: dividend_stock
+    group: important
+    keywords:
+      - cổ tức bằng cổ phiếu
+      - chia cổ phiếu
+      - cổ phiếu thưởng
+      - thưởng cổ phiếu
+      - nguồn vốn chủ sở hữu
+      - từ vốn chủ sở hữu
+      - cổ phiếu để trả cổ tức
+      - cổ phiếu trả cổ tức
+      - cổ tức trả cổ phiếu
+      - cổ tức bằng CP
+  - type: dividend_cash
+    group: important
+    keywords: [cổ tức]
+  - type: contract # đứng trước insider_trade vì "giao dịch với người có liên quan"
+    group: important
+    keywords:
+      - giao dịch với người có liên quan
+      - giao dịch với bên liên quan
+      - giao dịch với người liên quan
+      - bên có liên quan
+      - các bên liên quan
+      - và người có liên quan
+      - giao dịch giữa
+      - hợp đồng
+      - trúng thầu
+      - gói thầu
+      - ký kết
+      - biên bản ghi nhớ
+      - MOU
+  - type: insider_trade
+    group: important
+    keywords:
+      - người nội bộ
+      - cổ đông lớn
+      - người có liên quan
+      - cổ đông sáng lập
+      - đăng ký mua
+      - đăng ký bán
+      - đã mua
+      - đã bán
+      - kết quả giao dịch cổ phiếu
+      - giao dịch cổ phiếu của
+      - thay đổi sở hữu
+      - trở thành cổ đông
+      - không còn là cổ đông
+      - bán ra
+      - mua vào
+  - type: issuance
+    group: important
+    keywords:
+      - phát hành
+      - chào bán
+      - bản cáo bạch
+      - tăng vốn
+      - vốn điều lệ
+      - ESOP
+      - trái phiếu
+      - quyền mua
+      - riêng lẻ
+      - niêm yết bổ sung
+      - đăng ký giao dịch bổ sung
+      - phân phối cổ phiếu
+      - IPO
+      - đấu giá
+  - type: mna
+    group: important
+    keywords:
+      - sáp nhập
+      - hợp nhất công ty
+      - thâu tóm
+      - thoái vốn
+      - thoái toàn bộ
+      - chuyển giao bắt buộc
+      - chuyển nhượng vốn
+      - chuyển nhượng cổ phần
+      - chuyển nhượng phần vốn
+      - chào mua công khai
+      - góp vốn
+      - mua cổ phần
+      - bán cổ phần
+      - mua lại công ty
+      - thương vụ
+      - quyền kiểm soát
+      - tăng sở hữu
+      - giải thể
+
+  # ---- Trung bình ----
+  - type: agm
+    group: medium
+    keywords:
+      - đại hội đồng cổ đông
+      - đại hội cổ đông
+      - ĐHĐCĐ
+      - ĐHCĐ
+      - lấy ý kiến cổ đông
+      - lấy ý kiến bằng văn bản
+      - tài liệu họp
+      - đại hội
+  - type: earnings # báo cáo kết quả có nhắc kế hoạch: "báo lãi 38 tỷ, vượt 14% kế hoạch năm"
+    group: important
+    keywords:
+      - báo lãi
+      - báo lỗ
+      - ước lãi
+      - ước lỗ
+      - kết quả kinh doanh
+      - kết quả sản xuất kinh doanh
+      - kết quả SXKD
+      - KQKD
+  - type: guidance
+    group: medium
+    keywords:
+      - kế hoạch kinh doanh
+      - kế hoạch lợi nhuận
+      - kế hoạch lãi
+      - kế hoạch năm
+      - mục tiêu lợi nhuận
+      - mục tiêu lãi
+      - đặt mục tiêu
+      - lên kế hoạch
+      - đặt kế hoạch
+  - type: earnings # sau agm/guidance: "kế hoạch lợi nhuận" không phải KQKD
+    group: important
+    keywords:
+      - báo cáo tài chính
+      - BCTC
+      - kết quả kinh doanh
+      - kết quả sản xuất kinh doanh
+      - KQKD
+      - lợi nhuận
+      - doanh thu
+      - lãi ròng
+      - lỗ ròng
+      - LNST
+      - lãi trước thuế
+      - lãi sau thuế
+      - thua lỗ
+      - báo lãi
+      - báo lỗ
+      - lỗ lũy kế
+      - lỗ luỹ kế
+      - lãi quý
+      - lỗ quý
+      - lãi kỷ lục
+  - type: personnel
+    group: medium
+    keywords:
+      - bổ nhiệm
+      - miễn nhiệm
+      - từ nhiệm
+      - từ chức
+      - nhân sự
+      - bầu
+      - tổng giám đốc
+      - giám đốc
+      - kế toán trưởng
+      - chủ tịch
+      - thành viên HĐQT
+      - ủy viên
+      - uỷ viên
+      - trưởng ban kiểm soát
+      - nghỉ hưu
+      - người đại diện
+      - đại diện vốn
+      - đại diện phần vốn
+  - type: listing
+    group: medium
+    keywords:
+      - niêm yết
+      - đăng ký giao dịch
+      - chuyển sàn
+      - giao dịch đầu tiên
+      - chào sàn
+      - lên sàn
+      - chấp thuận đăng ký
+  - type: board
+    group: medium
+    keywords:
+      - nghị quyết HĐQT
+      - nghị quyết hội đồng quản trị
+      - quyết định HĐQT
+      - HĐQT
+      - hội đồng quản trị
+      - biên bản họp
+
+# Mã danh mục SSI → loại tin, chỉ dùng khi không từ khoá nào khớp
+categories:
+  eanno: earnings
+  fina2: earnings
+  eanal: earnings
+  earnd: earnings
+  div: dividend_cash
+  bod: board
+  agm: agm
+  sopi: agm
+  indtr: insider_trade
+  instr: insider_trade
+  manac: personnel
+  siss: issuance
+  oiss: issuance
+  chg2: issuance
+  ipo: issuance
+  trea: buyback
+  newl: listing
+  adds: listing
+  delis: listing
+  plan2: guidance
+  fines: penalty
