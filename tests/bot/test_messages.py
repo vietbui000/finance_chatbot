@@ -95,13 +95,15 @@ def test_news_text_escapes_and_links():
             "FPT: <Nghị quyết> & cổ tức",
             "https://hsx.vn/a?x=1&y=2",
             "https://f/a.pdf",
+            "official",
         ),
         NewsItem(datetime(2026, 12, 4, 9, 0), "CafeF", "Bài báo", None, None),
+        NewsItem(datetime(2026, 12, 3, 9, 0), "CafeF", "Bài có PDF", None, "https://c/b.pdf", "verified"),
     ]
     text = tin.news_text("FPT", items)
     assert "&lt;Nghị quyết&gt; &amp; cổ tức" in text
     assert 'href="https://hsx.vn/a?x=1&amp;y=2"' in text and "📎 PDF" in text
-    assert text.count("🏛") == 2 and "📄" in text  # 1 tin chính thức + chú thích
+    assert text.count("✅") == 2 and text.count("🟢") == 2 and text.count("⚪") == 2  # mỗi loại 1 tin + chú thích
     assert wording.check(text) == []
     assert "Chưa có tin" in tin.news_text("XYZ", [])
 

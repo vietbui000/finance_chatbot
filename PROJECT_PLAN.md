@@ -144,15 +144,15 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 - [x] `pipelines/cleaning/pdf_extractor.py`: **OCR là đường chính** (lớp chữ chỉ dùng khi đạt kiểm tra dấu tiếng Việt), OCR vài trang đầu. Tesseract `vie` 300 DPI, thử xoay khi độ tin cậy < 60, lưu độ tin cậy trung bình làm `extract_quality`. — ✅ 08/12/2026: `extract()` 3 trang đầu, chọn lớp chữ/OCR theo từng trang, interface `OcrEngine`; dùng `pypdfium2` (không cần Poppler); giới hạn 50 MB (3% PDF mẫu > 20 MB). Văn bản chuẩn 20 dải ảnh ở `tests/fixtures/ocr_gt`, đo lại bằng `python -m scripts.ocr_cer` (3,71%) và `scripts.ocr_benchmark`. Việc bỏ PDF KQKD + cổ tức thuộc `news_pdf.py`.
 - [x] `pipelines/news_pdf.py` — ✅ 08/12/2026: tin `important` có PDF, 3 năm gần, **bỏ KQKD + cổ tức**, mới nhất trước; tải 4 luồng (≥ 0,5 s/máy chủ, `sources/pdf.py`), OCR 4 tiến trình; kết quả ở bảng riêng `processed/news_pdf/{MÃ}.parquet` (`news.merge` sẽ xoá cột lạ nếu ghi vào bảng tin); idempotent, lỗi tạm thời thử lại tối đa 3 lần; ghi sau mỗi 100 tin. PDF gốc chỉ lưu khi `--keep-pdf` (~44 GB). Chạy thử 12 tin thật: 12/12 ok. `process_one()` cho GĐ 6.
 - [ ] Chạy `python -m pipelines.news_pdf run` toàn bộ (~23k PDF, ~15 giờ với 4 tiến trình).
-- [ ] `pipelines/credibility.py`, `config/trusted_sources.yaml`.
+- [x] `pipelines/credibility.py`, `config/trusted_sources.yaml`. — ✅ 08/12/2026: luật cố định, mỗi tin kèm câu lý do. Khảo sát 540.661 tin: tin HOSE/HNX luôn có link bài gốc trên hsx.vn / hnx.vn, nhưng PDF là bản sao trên máy chủ FiinGroup/StoxPlus → ✅ xét theo **nguồn + domain link bài gốc** (không theo domain PDF như AR §6.2 cũ) và không cần chờ OCR. 🟢 = nguồn khác có PDF đọc được và nội dung nhắc tới mã CK / tên công ty (`doc_match`, khớp 196/200 PDF đã OCR). Kết quả: ✅ 342.806 (63%), ⚪ 197.855 (171k là tín hiệu SSI tự sinh; bỏ chúng thì ✅ 93%), 🟢 0 — báo chí gần như không kèm PDF (17/26k tin, chưa nằm trong phạm vi `news_pdf`). Tier tính lúc đọc, không lưu bảng. Chưa làm: đối chiếu con số với BCTC (GĐ 8).
 - [ ] Viết các hàm xử lý tin dạng **xử lý từng tin một** để GĐ 6 dùng lại trong phiên.
-- [ ] `/tin` hiển thị ✅🟢⚪ và link PDF.
+- [x] `/tin` hiển thị ✅🟢⚪ và link PDF. — ✅ 08/12/2026, kèm chú thích trong `/help`; bỏ tín hiệu tự sinh không tiêu đề khỏi `/tin`.
 
 **Tiêu chí hoàn thành**
 - ~~≥ 95% PDF có lớp chữ trích xuất đúng~~ — bỏ 08/12/2026: chỉ ~5% PDF có lớp chữ dùng được (mẫu 200 file).
 - Lớp chữ có sẵn chỉ được dùng khi qua kiểm tra dấu tiếng Việt; còn lại OCR.
 - OCR: tỉ lệ lỗi ký tự < 5% trên 20 file scan (kiểm tay) — **tiêu chí chính**. ✅ 08/12/2026: 3,73% (Tesseract `vie`, chưa tính chữ viết tay).
-- Kiểm tay 100 tin: ≥ 90% gán đúng tier.
+- Kiểm tay 100 tin: ≥ 90% gán đúng tier. — ⏳ mẫu đã xuất: `python -m pipelines.credibility sample` → `reports/credibility/sample_2026-12-08.csv` (50 ✅ + 50 ⚪, một nửa có PDF đã đọc), chờ chấm cột `dung_tier`.
 
 **Rủi ro:** OCR sai dấu, sai số trong bảng → thử VietOCR/PaddleOCR; con số quan trọng đối chiếu BCTC.
 

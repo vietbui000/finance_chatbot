@@ -442,7 +442,7 @@ OCR đọc được **nội dung**, nhưng không chứng minh được văn b�
 
 | Tín hiệu | Điểm | Cách kiểm tra |
 |---|---|---|
-| PDF từ domain chính thức (sở GDCK, UBCKNN, website doanh nghiệp) | cao | so domain của `pdf_url` với `config/trusted_sources.yaml` |
+| Tin từ kênh công bố chính thức (sở GDCK, UBCKNN, VSD) | cao | tên nguồn **và** domain của link bài gốc (`url`) khớp `config/trusted_sources.yaml`. Không dùng domain `pdf_url`: PDF tin HOSE/HNX là bản sao trên máy chủ FiinGroup/StoxPlus |
 | Có PDF và trích xuất được nội dung | + | `content_source ∈ {pdf_text, pdf_ocr}`, `extract_quality ≥ 0.5` |
 | Nội dung PDF khớp tiêu đề (mã CK, tên công ty, từ khoá) | + | so khớp mờ |
 | Con số trong tin khớp dữ liệu BCTC | + | đối chiếu `processed/financials` |
@@ -450,9 +450,11 @@ OCR đọc được **nội dung**, nhưng không chứng minh được văn b�
 
 | Tier | Ý nghĩa | Hiển thị |
 |---|---|---|
-| `official` | Công bố thông tin chính thức, có PDF từ nguồn chính thức | ✅ Chính thức |
+| `official` | Đăng trên kênh công bố thông tin chính thức (không cần chờ đọc PDF) | ✅ Chính thức |
 | `verified` | Có PDF, nội dung khớp tiêu đề, nguồn ngoài whitelist | 🟢 Có tài liệu |
 | `unverified` | Không có PDF hoặc không đọc được | ⚪ Chưa xác minh |
+
+- Thực hiện: `pipelines/credibility.py` — `assess()` cho từng tin (dùng lại trong phiên), `annotate()` cho cả bảng; mỗi tin kèm `tier_reason` và `doc_match` (nội dung PDF có nhắc mã CK / tên công ty không — soát PDF đính nhầm cả với tin ✅). Tier tính lúc đọc, không lưu bảng riêng. Đối chiếu con số với BCTC: chưa làm (GĐ 8).
 
 - Model chỉ dùng tin tier `official` / `verified`. Cảnh báo đẩy cho người dùng mặc định chỉ gửi tin ✅.
 - Luật chấm điểm **đơn giản, giải thích được** — không dùng model đen hộp.

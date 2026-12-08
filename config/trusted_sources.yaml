@@ -1,0 +1,31 @@
+# Độ tin cậy tin tức — đọc bởi pipelines/credibility.py (ARCHITECTURE §6.2).
+#
+# Tier:
+#   official   ✅ Chính thức      — tin đăng trên kênh công bố thông tin của sở / cơ quan quản lý
+#   verified   🟢 Có tài liệu     — nguồn khác, nhưng có PDF đọc được và nội dung nhắc tới đúng mã / công ty
+#   unverified ⚪ Chưa xác minh   — còn lại
+#
+# Kênh chính thức xét theo **cả hai**: tên nguồn (cột `source`) và domain của link bài gốc (`url`).
+# Domain của PDF không dùng: PDF của tin HOSE/HNX là bản sao trên máy chủ FiinGroup/StoxPlus
+# (nhà cung cấp dữ liệu của SSI), không phải domain của sở — khảo sát 540.661 tin, 08/12/2026.
+# Khớp domain: đúng domain hoặc tên miền con (www.hsx.vn, owa.hnx.vn khớp hsx.vn, hnx.vn).
+
+official_channels:
+  HOSE: [hsx.vn]
+  HNX: [hnx.vn]
+  UPCOM: [hnx.vn]
+  UBCKNN: [ssc.gov.vn]
+  VSD: [vsd.vn]
+
+# PDF chỉ được coi là "đọc được" khi trích ra nội dung với chất lượng tối thiểu này
+# (pipelines/news_pdf: extract_quality 0–1; < 0.5 cũng không dùng làm feature cho model).
+min_extract_quality: 0.5
+
+# Nội dung PDF "khớp" tin khi có mã CK (nguyên từ), hoặc có đủ các từ đặc trưng trong tên công ty
+# (tên đầy đủ hoặc tên ngắn trong processed/reference/symbols.parquet, đã bỏ các từ chung dưới đây).
+# Đo trên 200 PDF đầu tiên (08/12/2026): mã CK 179, tên công ty 17, không khớp 4 (báo cáo sở hữu, bản tiếng Anh).
+name_match:
+  min_coverage: 0.75 # tỉ lệ từ đặc trưng của tên phải xuất hiện
+  generic_words:
+    [cong, ty, co, phan, tong, tap, doan, ngan, hang, thuong, mai, tmcp, ctcp, cp, jsc, joint, stock, company,
+     corporation, corp, group, va, viet, nam, vietnam]

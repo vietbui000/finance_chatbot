@@ -98,15 +98,18 @@ def test_news_service_latest_first(tmp_path):
     st = LocalStorage(tmp_path)
     df = pd.DataFrame(
         {
-            "published_at": [datetime(2026, 1, d, tzinfo=TZ) for d in (1, 3, 2)],
-            "source": ["HOSE", "CafeF", None],
-            "title": ["a", "b", "c"],
-            "url": ["https://x", None, "javascript:alert(1)"],
-            "pdf_url": [None, "https://p.pdf", None],
+            "news_id": ["1", "2", "3", "4", "5"],
+            "ticker": ["FPT"] * 5,
+            "published_at": [datetime(2026, 1, d, tzinfo=TZ) for d in (1, 3, 2, 4, 5)],
+            "source": ["HOSE", "CafeF", None, None, "HOSE"],
+            "title": ["a", "b", "c", "", "e"],  # tin 4: tín hiệu tự sinh không tiêu đề → bỏ
+            "url": ["https://x", None, "javascript:alert(1)", None, "https://www.hsx.vn/e"],
+            "pdf_url": [None, "https://p.pdf", None, None, None],
         }
     )
     st.write_parquet(paths.news_processed("FPT"), df)
-    items = news_svc.latest("FPT", 2, st)
-    assert [i.title for i in items] == ["b", "c"]
-    assert items[1].url is None and items[1].source == "Khác"  # link lạ bị bỏ
+    items = news_svc.latest("FPT", 3, st)
+    assert [i.title for i in items] == ["e", "b", "c"]
+    assert [i.badge for i in items] == ["✅", "⚪", "⚪"] and items[0].official
+    assert items[2].url is None and items[2].source == "Khác"  # link lạ bị bỏ
     assert news_svc.has_news("FPT", st) and not news_svc.has_news("<b>", st)

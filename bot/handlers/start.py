@@ -35,8 +35,9 @@ HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
   • Biểu đồ nến 3 tháng, đường trung bình 20 phiên
 
 <b>/tin &lt;mã&gt;</b> — 8 tin mới nhất, ví dụ <code>/tin FPT</code>
-  • 🏛 công bố chính thức của Sở giao dịch (HOSE, HNX…)
-  • 📄 báo chí và nguồn khác
+  • ✅ chính thức: công bố trên kênh của Sở giao dịch (HOSE, HNX…)
+  • 🟢 có tài liệu: nguồn khác nhưng kèm PDF nói đúng về công ty
+  • ⚪ chưa xác minh: báo chí, không kèm tài liệu — nên đọc thận trọng
   • 📎 PDF: tài liệu gốc đính kèm (nghị quyết, báo cáo…)
 
 <b>/bctc &lt;mã&gt;</b> — báo cáo tài chính, ví dụ <code>/bctc FPT</code>
