@@ -22,6 +22,7 @@ Kết quả processed/prices_unadjusted/{MÃ}.parquet:
     verified, ref, ceiling, floor, at_ceiling, at_floor
 Cờ trần/sàn chỉ tính cho HOSE, HNX (giá tham chiếu = giá đóng cửa phiên trước), từ 2014
 (biên độ hiện hành ±7% / ±10%), bỏ phiên đầu tiên và phiên sau khi ngừng giao dịch dài.
+Trần/sàn cách tham chiếu ít nhất 1 bước giá; HOSE trước 12/09/2016 dùng bước giá cũ (100/500/1.000 đ).
 UPCOM: tham chiếu là giá bình quân phiên trước — chưa có dữ liệu nên để trống.
 """
 
@@ -52,6 +53,9 @@ MAX_PARTS = 4  # thử bỏ bớt sự kiện cùng ngày khi có tối đa ch�
 BANDS = {"HOSE": 0.07, "HNX": 0.10}
 BAND_SINCE = pd.Timestamp("2014-01-01")
 HALT_DAYS = 30  # phiên sau khoảng nghỉ dài hơn (ngày lịch) có biên độ riêng → không gắn cờ
+# HOSE đổi bước giá khi chuyển hệ thống giao dịch 12/09/2016 (kiểm trên dữ liệu: trước ngày này
+# mọi giá < 10.000 đ đều là bội số 100 đ). Trước đó: < 50.000 đ: 100; < 100.000 đ: 500; còn lại 1.000.
+HOSE_NEW_TICKS_SINCE = pd.Timestamp("2016-09-12")
 IO_WORKERS = 16
 
 # Trạng thái từng sự kiện
@@ -72,6 +76,15 @@ def tick(price: np.ndarray | float, exchange: Exchange) -> np.ndarray:
     ex = np.broadcast_to(np.asarray(exchange, dtype=object), p.shape)
     hose = np.where(p < 10_000, 10.0, np.where(p < 50_000, 50.0, 100.0))
     return np.where(ex == "HOSE", hose, np.where((ex == "HNX") | (ex == "UPCOM"), 100.0, 10.0))
+
+
+def limit_tick(price: np.ndarray, exchange: np.ndarray, dates: np.ndarray) -> np.ndarray:
+    """Bước giá theo ngày, dùng cho trần/sàn: HOSE trước 12/09/2016 dùng bước giá cũ."""
+    p = np.asarray(price, dtype=float)
+    t = tick(p, exchange)
+    old = (np.asarray(exchange, dtype=object) == "HOSE") & (dates < HOSE_NEW_TICKS_SINCE.to_datetime64())
+    old_t = np.where(p < 50_000, 100.0, np.where(p < 100_000, 500.0, 1_000.0))
+    return np.where(old, old_t, t)
 
 
 def on_grid(price: np.ndarray, exchange: Exchange) -> np.ndarray:
@@ -210,13 +223,21 @@ def exchange_history(dates: np.ndarray, actions: pd.DataFrame | None, current: s
     if actions is None or actions.empty:
         return out
     ev = actions[actions["ex_date"].notna()]
-    moves = ev[ev["kind"] == CA.MOVE].sort_values("ex_date", ascending=False)
+    moves = ev[ev["kind"] == CA.MOVE]
     delist = ev[(ev["kind"] == CA.DELISTING) & ev["exchange"].notna()]
+    window = pd.Timedelta(days=90)
+    changes: list[tuple[pd.Timestamp, str | None]] = []  # (ngày, sàn của các phiên trước ngày đó)
     for m in moves.itertuples():
-        near = delist[(delist["ex_date"] - m.ex_date).abs() <= pd.Timedelta(days=90)]
+        near = delist[(delist["ex_date"] - m.ex_date).abs() <= window]
         near = near[near["exchange"] != m.exchange]
-        before = near["exchange"].iloc[0] if len(near) else None
-        out[dates < np.datetime64(m.ex_date)] = before
+        changes.append((m.ex_date, near["exchange"].iloc[0] if len(near) else None))
+    # Huỷ niêm yết không kèm chuyển sàn (rời hẳn rồi niêm yết lại, vd. NHH: huỷ UPCOM 12/2019,
+    # sau đó lên HOSE): các phiên trước đó thuộc sàn bị huỷ.
+    for d in delist.itertuples():
+        if not ((moves["ex_date"] - d.ex_date).abs() <= window).any():
+            changes.append((d.ex_date, d.exchange))
+    for day, before in sorted(changes, key=lambda c: c[0], reverse=True):
+        out[dates < np.datetime64(day)] = before
     return out
 
 
@@ -280,18 +301,18 @@ def rebuild(adj: pd.DataFrame, actions: pd.DataFrame | None, exchange: str | Non
     return Rebuild(out, events)
 
 
-def _floor_tick(x: np.ndarray, exchange: Exchange) -> np.ndarray:
-    t = tick(x, exchange)
+def _floor_tick(x: np.ndarray, exchange: np.ndarray, dates: np.ndarray) -> np.ndarray:
+    t = limit_tick(x, exchange, dates)
     return np.floor(x / t + 1e-9) * t
 
 
-def _ceil_tick(x: np.ndarray, exchange: Exchange) -> np.ndarray:
-    t = tick(x, exchange)
+def _ceil_tick(x: np.ndarray, exchange: np.ndarray, dates: np.ndarray) -> np.ndarray:
+    t = limit_tick(x, exchange, dates)
     return np.ceil(x / t - 1e-9) * t
 
 
-def _snap(x: np.ndarray, exchange: Exchange) -> np.ndarray:
-    t = tick(x, exchange)
+def _snap(x: np.ndarray, exchange: np.ndarray, dates: np.ndarray) -> np.ndarray:
+    t = limit_tick(x, exchange, dates)
     return np.round(x / t) * t
 
 
@@ -300,6 +321,8 @@ def add_limits(df: pd.DataFrame, acts: dict[pd.Timestamp, dict], exchange: np.nd
 
     `exchange`: sàn của từng phiên. Giá tham chiếu được làm tròn về bước giá trước khi
     tính trần/sàn (giá gốc dựng lại còn sai số dấu phẩy động cỡ 0,01 đ).
+    Cổ phiếu giá thấp (biên độ nhỏ hơn một bước giá): trần/sàn = tham chiếu ± 1 bước giá,
+    theo quy chế của sở (vd. ACM 700 đ trên HNX: trần 800 đ chứ không phải 700 đ).
     """
     out = df.copy()
     for col in ("ref", "ceiling", "floor"):
@@ -310,13 +333,14 @@ def add_limits(df: pd.DataFrame, acts: dict[pd.Timestamp, dict], exchange: np.nd
     if len(out) < 2 or np.isnan(band).all():
         return out
 
+    dates = out["date"].to_numpy()
     prev = out["close"].shift(1).to_numpy(dtype=float)
-    ref = _snap(prev, exchange)
+    ref = _snap(prev, exchange, dates)
     for d, a in acts.items():
-        i = np.flatnonzero(out["date"].to_numpy() == d.to_datetime64())
+        i = np.flatnonzero(dates == d.to_datetime64())
         if len(i) and not np.isnan(prev[i[0]]) and not a["rights_unknown"]:
             j = i[0]
-            ref[j] = _snap(np.array([prev[j] * ref_factor(prev[j], a)]), exchange[j])[0]
+            ref[j] = _snap(np.array([prev[j] * ref_factor(prev[j], a)]), exchange[j : j + 1], dates[j : j + 1])[0]
     gap = out["date"].diff().dt.days.to_numpy()
     same_exchange = np.r_[False, exchange[1:] == exchange[:-1]]
     ok = (
@@ -328,8 +352,9 @@ def add_limits(df: pd.DataFrame, acts: dict[pd.Timestamp, dict], exchange: np.nd
         & (np.nan_to_num(gap, nan=1e9) <= HALT_DAYS)
         & ~np.isnan(ref)
     )
-    ceiling = _floor_tick(ref * (1 + band), exchange)
-    floor = _ceil_tick(ref * (1 - band), exchange)
+    one = limit_tick(ref, exchange, dates)
+    ceiling = np.maximum(_floor_tick(ref * (1 + band), exchange, dates), ref + one)
+    floor = np.minimum(_ceil_tick(ref * (1 - band), exchange, dates), ref - one)
     close = out["close"].to_numpy(dtype=float)
     out.loc[ok, "ref"] = ref[ok]
     out.loc[ok, "ceiling"] = ceiling[ok]

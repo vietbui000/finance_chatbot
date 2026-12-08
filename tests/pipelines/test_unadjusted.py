@@ -117,6 +117,18 @@ def test_exchange_history_from_move_and_delisting():
     assert list(U.exchange_history(dates, only_move, "HOSE")) == [None, None, "HOSE", "HOSE"]
 
 
+def test_exchange_history_delisting_without_move():
+    # NHH: lên UPCOM 09/2017, huỷ đăng ký UPCOM 12/2019 (không có sự kiện chuyển sàn), nay trên HOSE
+    acts = pd.DataFrame(
+        [
+            action("2017-09-08", CA.LISTING, exchange="UPCOM"),
+            action("2019-12-05", CA.DELISTING, exchange="UPCOM"),
+        ]
+    )
+    dates = pd.to_datetime(["2018-01-02", "2019-12-04", "2019-12-17"]).to_numpy()
+    assert list(U.exchange_history(dates, acts, "HOSE")) == ["UPCOM", "UPCOM", "HOSE"]
+
+
 def test_limits_use_snapped_reference_and_flag_ceiling_floor():
     dates = pd.bdate_range("2025-04-01", periods=4)
     close = np.array([60_000.0, 64_200.0, 60_000.0, 55_800.0]) * (1 + 1e-7)  # sai số dấu phẩy động
@@ -137,6 +149,28 @@ def test_limits_skip_upcom_unknown_exchange_and_exchange_switch():
     assert out["ceiling"].isna().all()
     out = U.add_limits(df, {}, np.array(["HNX", "HOSE", "HOSE"], dtype=object))
     assert pd.isna(out["ceiling"].iloc[1]) and out["ceiling"].iloc[2] == 22_450.0
+
+
+def test_limits_penny_stock_moves_at_least_one_tick():
+    # ACM ~700 đ trên HNX: 10% = 70 đ < bước giá 100 đ → trần/sàn = tham chiếu ± 100 đ
+    dates = pd.bdate_range("2019-04-01", periods=3)
+    df = pd.DataFrame({"date": dates, "close": [700.0, 800.0, 700.0], "verified": True})
+    out = U.add_limits(df, {}, np.array(["HNX"] * 3, dtype=object))
+    assert out["ceiling"].iloc[1] == 800.0 and out["floor"].iloc[1] == 600.0
+    assert out["at_ceiling"].iloc[1] and out["at_floor"].iloc[2]
+    assert U.outside_band(out).empty
+
+
+def test_limits_hose_old_ticks_before_september_2016():
+    # VNH 08/2015: bước giá HOSE cũ 100 đ → 1.400 × 7% = 98 đ < 100 → trần 1.500
+    dates = pd.bdate_range("2015-08-24", periods=2)
+    df = pd.DataFrame({"date": dates, "close": [1_400.0, 1_500.0], "verified": True})
+    out = U.add_limits(df, {}, np.array(["HOSE"] * 2, dtype=object))
+    assert out["ceiling"].iloc[1] == 1_500.0 and out["floor"].iloc[1] == 1_300.0
+    # 60.000 đ: bước cũ 500 đ → trần 64.000 (bước mới 100 đ cho 64.200)
+    df = pd.DataFrame({"date": dates, "close": [60_000.0, 64_000.0], "verified": True})
+    out = U.add_limits(df, {}, np.array(["HOSE"] * 2, dtype=object))
+    assert out["ceiling"].iloc[1] == 64_000.0 and out["floor"].iloc[1] == 56_000.0
 
 
 def test_limits_reference_on_ex_date_follows_exchange_formula():
