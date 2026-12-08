@@ -72,3 +72,54 @@ def test_scores_need_liquidity(panel):
     p.loc[p["ticker"] == "T000", "value"] = 1e9  # dưới 5 tỷ/phiên
     s = ranking.scores(_ctx(p))
     assert s["T000"].isna().all() and s.iloc[-1].notna().sum() == 39
+
+
+def _ctx_full(panel: pd.DataFrame) -> Ctx:
+    return _ctx(panel.assign(at_ceiling=False, at_floor=False))
+
+
+def test_holdout_opens_once(panel):
+    from ml.common import research_log
+    from ml.common.validation import HoldoutAlreadyUsed
+
+    out = ranking.evaluate_holdout(_ctx_full(panel))
+    assert out["periods"] >= 4 and isinstance(out["passed"], bool)
+    with pytest.raises(HoldoutAlreadyUsed):
+        ranking.evaluate_holdout(_ctx_full(panel))
+    assert list(research_log.runs(kind="holdout", name=ranking.NAME)["version"]) == [ranking.VERSION]
+    assert research_log.runs(kind="model", name=ranking.NAME)["version"].tolist() == ["v0-holdout"]
+
+
+def test_record_and_track(tmp_path):
+    from core import paths
+    from core.storage import LocalStorage
+    from ml.common.backtest import Costs
+
+    st = LocalStorage(tmp_path)
+    dates = pd.bdate_range("2026-01-05", periods=10)
+    aaa = [10, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    panel = pd.concat(
+        [
+            pd.DataFrame({"date": dates, "ticker": "AAA", "close": [float(x) for x in aaa]}),
+            pd.DataFrame({"date": dates, "ticker": "BBB", "close": 10.0}),
+        ],
+        ignore_index=True,
+    )
+    st.write_parquet(paths.PANEL_PRICES, panel)
+    st.write_parquet(paths.index_processed("VNINDEX"), pd.DataFrame({"date": dates, "close": 1000.0}))
+    snap = pd.DataFrame(
+        {"ticker": ["AAA", "BBB", "CCC"], "close": 10.0, "score_v0": [90.0, 10.0, np.nan], "score_rank": [1, 2, None]}
+    )
+    assert ranking.record(snap.iloc[2:], dates[0], st) is None  # không có điểm → không lưu
+    key = ranking.record(snap, dates[0], st)
+    assert key == paths.predictions(ranking.NAME, dates[0].date())
+    ranking.record(snap, dates[0], st)  # chạy lại cùng phiên: ghi đè, không nhân đôi
+    ranking.record(snap, dates[8], st)  # chưa đủ phiên để đo
+    assert len(ranking.recorded(st)) == 4
+    t = ranking.track(st, horizon=2, top_n=1)
+    cost = Costs().buy + Costs().sell
+    assert t["date"].tolist() == [dates[0]]  # mua phiên 1 (giá 10), bán phiên 3 (giá 12)
+    assert t["top"].iloc[0] == pytest.approx(0.2 - cost)
+    assert t["all"].iloc[0] == pytest.approx(0.1 - cost)
+    assert t["vnindex"].iloc[0] == 0 and t["names"].iloc[0] == 2
+    assert ranking.track(LocalStorage(tmp_path / "empty")).empty

@@ -189,6 +189,7 @@ def build(storage: Storage | None = None, names: list[str] | None = None) -> dic
     snap = rank_tickers(pd.DataFrame([r for r, _ in res]), last, index_dates)
     fund = storage.read_parquet(paths.FEATURES_FUNDAMENTAL) if storage.exists(paths.FEATURES_FUNDAMENTAL) else None
     snap = ranking.add_score(add_signals(add_valuation(snap, fund)))
+    ranking.record(snap, last, storage)
     above = pd.concat([s.rename(r["ticker"]) for r, s in res], axis=1) if res else pd.DataFrame()
     # Mã không giao dịch trong phiên (ít thanh khoản, chưa cập nhật giá) giữ trạng thái phiên trước, tối đa
     # STALE_SESSIONS phiên — nếu không, độ rộng chỉ đếm mã có giao dịch hôm đó và lệch về mã thanh khoản cao.
