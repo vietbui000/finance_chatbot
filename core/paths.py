@@ -96,6 +96,11 @@ def news_processed(ticker: str) -> str:
     return f"processed/news/{_ticker(ticker)}.parquet"
 
 
+def news_pdf_processed(ticker: str) -> str:
+    """Nội dung PDF đính kèm đã trích (lớp chữ / OCR) — bảng riêng, nối với processed/news qua news_id."""
+    return f"processed/news_pdf/{_ticker(ticker)}.parquet"
+
+
 def news_events(ticker: str) -> str:
     return f"processed/news_events/{_ticker(ticker)}.parquet"
 

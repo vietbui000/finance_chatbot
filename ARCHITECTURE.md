@@ -118,7 +118,7 @@ pipelines/                 # CUỐI NGÀY
   indices.py       # VN-Index, VN30, chỉ số ngành
   foreign_flow.py  # giao dịch khối ngoại (nếu nguồn có)
   news.py          # SSI + công bố thông tin → dedup → processed/news
-  news_pdf.py      # tải PDF → trích xuất (text / OCR) → processed/news
+  news_pdf.py      # tải PDF → trích xuất (text / OCR) → processed/news_pdf
   financials.py    # BCTC → chuẩn hoá, kèm ngày công bố
   corporate_actions.py  # sự kiện quyền, niêm yết, chuyển sàn (Vietcap IQ) → processed/corporate_actions
   unadjusted.py    # dựng lại giá gốc + cờ trần/sàn → processed/prices_unadjusted
@@ -218,7 +218,7 @@ raw/                                    # dữ liệu gốc, bất biến
   intraday/{YYYY-MM-DD}/bars_1m.parquet # nến 1 phút dồn từ SQLite lúc 15:30
   news/ssi/{TICKER}/{YYYY-MM-DD}.json
   news/disclosure/{exchange}/{YYYY-MM-DD}.json
-  news/pdf/{TICKER}/{news_id}.pdf
+  news/pdf/{TICKER}/{news_id}.pdf       # chỉ khi chạy news_pdf --keep-pdf (~44 GB cho 3 năm)
   financials/{TICKER}/{YYYY-MM-DD}.json.gz  # phản hồi gốc, chỉ ghi khi nguồn đổi số liệu
   corporate_actions/{TICKER}/{YYYY-MM-DD}.json.gz  # sự kiện gốc + giá quyền mua, chỉ ghi khi đổi
 
@@ -229,6 +229,7 @@ processed/
   foreign_flow/{TICKER}.parquet
   corporate_actions/{TICKER}.parquet
   news/{TICKER}.parquet
+  news_pdf/{TICKER}.parquet             # nội dung PDF đính kèm (lớp chữ / OCR), nối qua news_id
   news_events/{TICKER}.parquet
   event_stats.parquet
   financials/{report}/{period}/{TICKER}.parquet  # report: balance_sheet, income_statement, cash_flow, note, ratio
@@ -265,7 +266,8 @@ duckdb.sql("SELECT ticker, date, adj_close FROM 'data/processed/prices/*.parquet
 | Bảng | Cột |
 |---|---|
 | `processed/prices` | `ticker, date, open, high, low, close, adj_close, volume, value, return_1d, hit_ceiling, hit_floor` |
-| `processed/news` | `news_id, ticker, title, content, source, published_at, url, pdf_url, pdf_sha256, content_source, extract_quality, credibility_score, credibility_tier, event_type, received_at` |
+| `processed/news` | `news_id, ticker, title, content, source, source_code, category, published_at, updated_at, url, pdf_url, pdf_urls, content_source, received_at, news_type, news_group` (độ tin cậy, loại sự kiện: GĐ 3/8) |
+| `processed/news_pdf` | `news_id, ticker, pdf_url, status, error, attempts, pdf_sha256, pdf_bytes, pages_total, pages_read, ocr_pages, content_source, extract_quality, text, engine, processed_at` — bảng riêng vì `news.merge` ghi lại file tin mỗi lần cập nhật |
 | `processed/news_events` | `news_id, ticker, event_type, event_magnitude, event_day, car_pre_5, ar_0, car_0_1, car_0_3, car_0_5, car_z_3, abn_volume, overlapping_events, truncated` |
 | `predictions/*` | `model_version, horizon, ticker, as_of, target_date, prob_up, prob_flat, prob_down, q10, q50, q90, rank_pct, confidence, abstained, shown_to_user, actual_return` |
 | `processed/financials` | mỗi dòng một kỳ: `year, [quarter], period_end, published_date, published_estimated, source_created_at, source_updated_at, <mã chỉ tiêu: isa3, bsa53…>`; tên chỉ tiêu ở `financials/items` (`report, item_id, item, item_en, level, parent`) |
