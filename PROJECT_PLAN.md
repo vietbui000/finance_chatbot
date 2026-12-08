@@ -161,11 +161,11 @@ GĐ 2 và 3 làm song song được; GĐ 7 bắt đầu được ngay sau GĐ 4,
 ## Giai đoạn 4 — Tự động hoá cuối ngày (1 tuần)
 
 **Đầu việc**
-- [ ] `jobs/scheduler.py` theo AR §5.2; bỏ qua ngày nghỉ (từ `core/calendar.py`).
-- [ ] `app/main.py`: một tiến trình chạy bot + lịch jobs; task nặng chạy trong tiến trình con.
-- [ ] Bảng `job_runs`; chạy bù task chưa xong khi khởi động lại; job lỗi → nhắn admin.
-- [ ] Tự khởi động lại khi tiến trình chết (Task Scheduler / NSSM) + sao lưu `data/` hằng đêm (AR §11).
-- [ ] Lệnh admin `/trangthai`.
+- [x] `jobs/scheduler.py` theo AR §5.2; bỏ qua ngày nghỉ (từ `core/calendar.py`). — ✅ 08/12/2026: vòng lặp tự viết (không APScheduler), **chạy bù lần chạy gần nhất đã lỡ** của mỗi task khi khởi động (máy không bật liên tục), phụ thuộc giữa task, thử lại 3 lần. 10 task: giá, chỉ số, giá gốc, tin, PDF tin 7 ngày (ngày giao dịch); sao lưu (hằng đêm); danh mục mã, BCTC, sự kiện quyền (thứ 7), báo cáo chất lượng (CN). Chạy tay `python -m jobs.run`.
+- [x] `app/main.py`: một tiến trình chạy bot + lịch jobs; task nặng chạy trong tiến trình con. — ✅ mọi task là tiến trình con, giới hạn thời gian, dừng cả cây tiến trình khi quá giờ; `--only bot|jobs`.
+- [x] Bảng `job_runs`; chạy bù task chưa xong khi khởi động lại; job lỗi → nhắn admin. — ✅ lần chạy bị ngắt (máy tắt giữa chừng) tính là lỗi và chạy lại; lỗi và cảnh báo (dòng WARNING trong log task) đều nhắn admin, đã che bí mật.
+- [ ] Tự khởi động lại khi tiến trình chết (Task Scheduler / NSSM) + sao lưu `data/` hằng đêm (AR §11). — ✅ code: `scripts/windows/install_task.ps1` (chạy khi đăng nhập, chết thì chạy lại sau 1 phút), task `backup` (database → `backup/app/`, giữ 14 bản; kéo tin/OCR/danh mục từ MinIO về máy). Còn: cài task trên máy; **PostgreSQL trong `.env` không kết nối được** (08/12/2026) → quyết định dùng SQLite hay sửa máy chủ.
+- [x] Lệnh admin `/trangthai`. — ✅ trạng thái từng task (✅ ⏳ 🕒 ⏸ 🔁 ❌), lỗi gần nhất, lần chạy tới; không hiện trong menu.
 
 **Tiêu chí hoàn thành:** chạy 10 phiên liên tục không cần can thiệp tay; mọi lỗi được báo.
 

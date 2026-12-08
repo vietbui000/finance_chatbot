@@ -2,7 +2,7 @@
 
     python -m bot.main
 
-Sau này `app/main.py` sẽ chạy bot cùng lịch jobs trong một tiến trình.
+Chạy bot cùng lịch task cuối ngày trong một tiến trình: `python -m app.main`.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from telegram.ext import (
     filters,
 )
 
-from bot.handlers import bctc, gia, giaithich, kythuat, start, tin
+from bot.handlers import bctc, gia, giaithich, kythuat, start, tin, trangthai
 from bot.ratelimit import RateLimiter
 from core.config import get_settings
 
@@ -82,6 +82,7 @@ def build_app(token: str) -> Application:
     app.add_handler(CommandHandler("bctc", bctc.bctc))
     app.add_handler(CommandHandler("kythuat", kythuat.kythuat))
     app.add_handler(CommandHandler("giaithich", giaithich.giaithich))
+    app.add_handler(CommandHandler("trangthai", trangthai.trangthai))  # chỉ admin, không hiện trong menu
     app.add_handler(CallbackQueryHandler(giaithich.on_button, pattern=f"^{giaithich.CALLBACK_PREFIX}"))
     app.add_handler(MessageHandler(filters.COMMAND, _unknown))
     app.add_error_handler(_on_error)

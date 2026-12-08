@@ -390,7 +390,9 @@ Giờ Việt Nam, ngày giao dịch (đọc từ `core/calendar.py`):
 | 14:45–15:30 | Chốt dữ liệu, so khớp với nguồn EOD |
 | Ngoài giờ | Chỉ `news_collector` chạy, polling 5–10 phút |
 
-### 5.2 Cuối ngày (lịch APScheduler trong `app.main`)
+### 5.2 Cuối ngày (lịch trong `app.main`, `jobs/scheduler.py`)
+
+Thực hiện (12/2026): vòng lặp asyncio tự viết thay APScheduler — phần khó là **chạy bù** khi máy không bật liên tục, và phần đó dựa trên `job_runs`. Mỗi phút: với mỗi task lấy **lần chạy theo lịch gần nhất** đã qua (trong 7 ngày), chạy nếu chưa `done` và task phụ thuộc đã xong; chạy lần lượt, task hằng ngày trước task hằng tuần. Mọi task là tiến trình con `python -m <module>` (`jobs/tasks.py`), log riêng ở `logs/jobs/`. Lỗi → thử lại sau 15 phút, tối đa 3 lần, mỗi lần nhắn admin; xong nhưng log có WARNING → nhắn tóm tắt. Chạy tay: `python -m jobs.run <task>|list|due`. Dưới đây là lịch mục tiêu; task chưa có pipeline thêm dần.
 
 | Giờ | Task | Mô tả |
 |---|---|---|
