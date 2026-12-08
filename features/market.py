@@ -6,6 +6,9 @@
   độ rộng (% mã trên MA50), trạng thái thị trường (ml/regime.py).
 - features/market/tickers.parquet: mỗi mã một dòng ở phiên gần nhất — lợi suất 1/3/6 tháng, vị trí so với MA,
   GTGD TB 20 phiên, dao động, **thứ hạng lợi suất 3 tháng** (mạnh hơn bao nhiêu % số mã), ngành.
+- Dấu hiệu thống kê (đã kiểm chứng ở `ml/research`, GĐ 7): `vol60`, `max_ret_1m`, `value_surge`, `dist_52w_high`,
+  `ep` và `bad_pct_<chỉ số>` = mã xấu hơn bao nhiêu % số mã cùng nhóm (0–100, cao = xấu) — chỉ tính cho mã còn
+  giao dịch và GTGD TB 20 phiên ≥ SIGNAL_MIN_VALUE (đúng nhóm mã đã nghiên cứu); `signal_universe` đánh dấu nhóm này.
 - features/market/sectors.parquet: mỗi ngành — lợi suất 3 tháng trung vị, % mã trên MA50, xếp hạng ngành,
   P/E và P/B trung vị (cần bảng features/fundamental.py; mã lỗ / vốn âm không tính; ngành < 3 mã → trống).
 
@@ -34,6 +37,9 @@ STALE_SESSIONS = 5
 MIN_SESSIONS = 63
 MIN_SECTOR_VALUATION = 3  # cần ≥ 3 mã có P/E dương để tính trung vị ngành
 PERIODS = {"ret_1m": 21, "ret_3m": 63, "ret_6m": 126}
+SIGNAL_MIN_VALUE = 5e9  # nhóm mã đã nghiên cứu (ml/research: GTGD TB 20 phiên ≥ 5 tỷ)
+# chỉ số → True nếu giá trị cao là xấu (theo ml/research/factors.py)
+SIGNAL_METRICS = {"vol60": True, "max_ret_1m": True, "value_surge": True, "dist_52w_high": False, "ep": False}
 
 
 def _ret(close: pd.Series, n: int) -> float:
@@ -58,9 +64,43 @@ def ticker_features(t: str, df: pd.DataFrame, since: pd.Timestamp) -> tuple[dict
         "ma50_above_ma200": bool(ma50.iloc[-1] > ma200.iloc[-1]) if not np.isnan(ma200.iloc[-1]) else None,
         "avg_value_20": float(df["value"].tail(20).mean()) if "value" in df else np.nan,
         "vol20": float(close.pct_change().tail(20).std() * 100),
+        **signal_metrics(close, df["value"] if "value" in df else None),
     }
     above = (close > ma50).where(ma50.notna())
     return row, above[above.index >= since]
+
+
+def signal_metrics(close: pd.Series, value: pd.Series | None) -> dict:
+    """Chỉ số của các dấu hiệu thống kê ở phiên cuối — cùng định nghĩa với ml/research/factors.py."""
+    r = close.pct_change()
+    out = {
+        "vol60": float(r.tail(60).std()) if r.tail(60).notna().sum() >= 48 else np.nan,
+        "max_ret_1m": float(r.tail(21).max()) if r.tail(21).notna().sum() >= 15 else np.nan,
+        "dist_52w_high": float(close.iloc[-1] / close.tail(252).max()) if len(close) >= 200 else np.nan,
+        "value_surge": np.nan,
+    }
+    if value is not None and len(value) >= 120:
+        v = value.astype(float).reset_index(drop=True)
+        base = v.tail(120).mean()
+        out["value_surge"] = float(v.tail(20).mean() / base) if base > 0 else np.nan
+    return out
+
+
+def add_signals(snap: pd.DataFrame, min_value: float = SIGNAL_MIN_VALUE) -> pd.DataFrame:
+    """Thêm `signal_universe` và `bad_pct_<chỉ số>` (0–100: xấu hơn bao nhiêu % số mã trong nhóm)."""
+    snap = snap.copy()
+    uni = snap["active"].astype(bool) & (snap["avg_value_20"] >= min_value)
+    snap["signal_universe"] = uni
+    for col, high_bad in SIGNAL_METRICS.items():
+        snap[f"bad_pct_{col}"] = np.nan
+        if col not in snap:
+            continue
+        v = snap.loc[uni, col]
+        ok = v.notna()
+        if ok.sum() >= 30:  # như nghiên cứu: cần ≥ 30 mã để chia nhóm
+            x = v[ok] if high_bad else -v[ok]
+            snap.loc[x.index, f"bad_pct_{col}"] = (x.rank(pct=True, method="average") * 100).round(1)
+    return snap
 
 
 def market_table(index_df: pd.DataFrame, breadth: pd.Series) -> pd.DataFrame:
@@ -93,11 +133,12 @@ def rank_tickers(snap: pd.DataFrame, last_date: pd.Timestamp, index_dates: pd.Da
 def add_valuation(snap: pd.DataFrame, fund: pd.DataFrame | None) -> pd.DataFrame:
     """Thêm cột pe, pb (giá đóng cửa / EPS, BVPS của features/fundamental)."""
     snap = snap.copy()
-    snap["pe"] = snap["pb"] = np.nan
+    snap["pe"] = snap["pb"] = snap["ep"] = np.nan
     if fund is None or fund.empty:
         return snap
     f = fund.set_index("ticker")[["eps", "bvps"]]
     m = snap.join(f, on="ticker")
+    snap["ep"] = (m["eps"] / m["close"]).where(m["close"] > 0)  # lỗ → âm (xếp cuối, như ml/research)
     vals = [fundamental.valuation(c, e, b) for c, e, b in zip(m["close"], m["eps"], m["bvps"], strict=True)]
     snap["pe"] = [np.nan if v[0] is None else v[0] for v in vals]
     snap["pb"] = [np.nan if v[1] is None else v[1] for v in vals]
@@ -146,7 +187,7 @@ def build(storage: Storage | None = None, names: list[str] | None = None) -> dic
         res = [r for r in pool.map(one, names) if r is not None]
     snap = rank_tickers(pd.DataFrame([r for r, _ in res]), last, index_dates)
     fund = storage.read_parquet(paths.FEATURES_FUNDAMENTAL) if storage.exists(paths.FEATURES_FUNDAMENTAL) else None
-    snap = add_valuation(snap, fund)
+    snap = add_signals(add_valuation(snap, fund))
     above = pd.concat([s.rename(r["ticker"]) for r, s in res], axis=1) if res else pd.DataFrame()
     # Mã không giao dịch trong phiên (ít thanh khoản, chưa cập nhật giá) giữ trạng thái phiên trước, tối đa
     # STALE_SESSIONS phiên — nếu không, độ rộng chỉ đếm mã có giao dịch hôm đó và lệch về mã thanh khoản cao.

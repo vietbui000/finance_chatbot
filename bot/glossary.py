@@ -326,6 +326,16 @@ TERMS: list[Term] = [
         ("value at risk", "muc lo", "thang xau"),
     ),
     Term(
+        "dauhieu",
+        "Dấu hiệu thống kê",
+        TECH,
+        "Bot xếp các mã đủ thanh khoản (≥ 5 tỷ/phiên) thành 5 nhóm theo một chỉ số (dao động, khoảng cách tới đỉnh "
+        "52 tuần, E/P…) rồi đo lợi suất tháng sau của từng nhóm trên hơn 10 năm dữ liệu. Chỉ những chỉ số mà nhóm "
+        "20% xấu nhất kém rõ rệt và ổn định qua các năm mới được dùng. Đây là trung bình của cả nhóm: một mã riêng lẻ "
+        "vẫn có thể tăng mạnh, và quá khứ không bảo đảm tương lai.",
+        ("dau hieu thong ke", "thong ke", "nhom 20%"),
+    ),
+    Term(
         "beta",
         "Beta",
         TECH,

@@ -616,6 +616,7 @@ news_worker    ──► tải PDF ─► trích xuất ─► credibility ─�
 - Biến động: dao động ngày, mức sụt giảm lớn nhất 1 năm, quy ra tiền.
 - Tin tức: tin gần đây có ✅ hay chỉ ⚪.
 - Định giá so với ngành; sắp có sự kiện (GDKHQ, KQKD, ĐHCĐ).
+- Thống kê (GĐ 7, `bot/services/signals.py`): mã thuộc nhóm 20% xấu nhất trong nhóm mã ≥ 5 tỷ/phiên theo các chỉ số đã kiểm chứng (dao động mạnh, xa đỉnh 52 tuần, E/P thấp/lỗ, GTGD tăng vọt, phiên tăng đột biến) — kèm lợi suất lịch sử của nhóm; 1–2 dấu hiệu ⚠️, ≥ 3 ❌. Mã ngoài nhóm nghiên cứu: không đánh giá. Dấu hiệu mạnh nhất cũng là một câu “Người mới nên biết” trong `/tongquan`.
 - Gợi ý cỡ vị thế mang tính giáo dục: *“Nếu bạn chỉ chấp nhận mất tối đa 2% tổng vốn và đặt điểm cắt lỗ −7%, khoản đầu tư vào mã này nên ≤ ~28% vốn.”* — công thức hiển thị rõ, người dùng tự nhập con số.
 
 `/danhmuc` — người dùng **tự nhập** mã + khối lượng (không kết nối tài khoản chứng khoán):
