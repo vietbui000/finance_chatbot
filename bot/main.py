@@ -21,7 +21,20 @@ from telegram.ext import (
     filters,
 )
 
-from bot.handlers import bctc, gia, giaithich, kythuat, start, tin, tongquan, trangthai
+from bot.handlers import (
+    bctc,
+    danhmuc,
+    gia,
+    giaithich,
+    kiemtra,
+    kythuat,
+    start,
+    thitruong,
+    tin,
+    tongquan,
+    trangthai,
+    xoadulieu,
+)
 from bot.ratelimit import RateLimiter
 from core.config import get_settings
 
@@ -31,11 +44,15 @@ limiter = RateLimiter(limit=10, window=60)
 
 COMMANDS = [
     BotCommand("tongquan", "Thẻ tổng quan: xu hướng, rủi ro, tin, định giá — ví dụ /tongquan FPT"),
+    BotCommand("kiemtra", "Kiểm tra rủi ro một mã ✅/⚠️/❌, ví dụ /kiemtra FPT"),
+    BotCommand("thitruong", "Thị trường chung: xu hướng, độ rộng, ngành mạnh/yếu"),
+    BotCommand("danhmuc", "Danh mục tự nhập: tỉ trọng, mức lỗ tháng xấu, đa dạng hoá"),
     BotCommand("gia", "Giá phiên gần nhất + biểu đồ, ví dụ /gia FPT"),
     BotCommand("tin", "Tin mới nhất của một mã, ví dụ /tin FPT"),
     BotCommand("bctc", "Báo cáo tài chính quý gần nhất, ví dụ /bctc FPT"),
     BotCommand("kythuat", "Chỉ báo kỹ thuật diễn giải bằng lời, ví dụ /kythuat FPT"),
     BotCommand("giaithich", "Giải thích thuật ngữ, ví dụ /giaithich P/E"),
+    BotCommand("xoadulieu", "Xoá mọi dữ liệu bot lưu về bạn"),
     BotCommand("help", "Hướng dẫn sử dụng"),
     BotCommand("start", "Giới thiệu"),
 ]
@@ -79,6 +96,10 @@ def build_app(token: str) -> Application:
     app.add_handler(CommandHandler("start", start.start))
     app.add_handler(CommandHandler("help", start.help_))
     app.add_handler(CommandHandler("tongquan", tongquan.tongquan))
+    app.add_handler(CommandHandler("kiemtra", kiemtra.kiemtra))
+    app.add_handler(CommandHandler("thitruong", thitruong.thitruong))
+    app.add_handler(CommandHandler("danhmuc", danhmuc.danhmuc))
+    app.add_handler(CommandHandler("xoadulieu", xoadulieu.xoadulieu))
     app.add_handler(CommandHandler("gia", gia.gia))
     app.add_handler(CommandHandler("tin", tin.tin))
     app.add_handler(CommandHandler("bctc", bctc.bctc))
@@ -86,6 +107,7 @@ def build_app(token: str) -> Application:
     app.add_handler(CommandHandler("giaithich", giaithich.giaithich))
     app.add_handler(CommandHandler("trangthai", trangthai.trangthai))  # chỉ admin, không hiện trong menu
     app.add_handler(CallbackQueryHandler(giaithich.on_button, pattern=f"^{giaithich.CALLBACK_PREFIX}"))
+    app.add_handler(CallbackQueryHandler(xoadulieu.on_button, pattern=f"^{xoadulieu.CALLBACK_PREFIX}"))
     app.add_handler(MessageHandler(filters.COMMAND, _unknown))
     app.add_error_handler(_on_error)
     return app

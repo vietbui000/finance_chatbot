@@ -81,3 +81,40 @@ def test_breadth_carries_forward_for_non_trading_tickers(tmp_path, monkeypatch):
     monkeypatch.setattr(M.tickers, "sector_of", lambda t: None)
     m = M.build(st, names)["market"]
     assert m["breadth"].iloc[-1] == pytest.approx(100.0)  # không bị lệch chỉ còn 30 mã
+
+
+def test_fundamental_inputs_and_sector_valuation(tmp_path, monkeypatch):
+    from features import fundamental as FU
+    from pipelines import financials as F
+
+    st = LocalStorage(tmp_path)
+    q = pd.DataFrame({"year": [2025, 2026, 2026, 2026], "quarter": [4, 1, 2, 3], F.PARENT_PROFIT: [1e9, 2e9, 3e9, 4e9]})
+    st.write_parquet(paths.financials_processed("income_statement", "quarter", "AAA"), q)
+    st.write_parquet(
+        paths.financials_processed("balance_sheet", "quarter", "AAA"),
+        q.assign(**{F.EQUITY: 50e9}).drop(columns=[F.PARENT_PROFIT]),
+    )
+    st.write_parquet(paths.financials_processed("ratio", "quarter", "AAA"), q.assign(numberOfSharesMktCap=1e6))
+    gap = q.drop(index=1)  # thiếu Q1 → không tính được lợi nhuận 4 quý
+    st.write_parquet(paths.financials_processed("income_statement", "quarter", "GAP"), gap)
+    df = FU.build(st, ["AAA", "GAP", "NOP"])
+    a = df.set_index("ticker").loc["AAA"]
+    assert a["earnings"] == 10e9 and a["eps"] == 10_000 and a["bvps"] == 50_000 and a["period"] == "Q3/2026"
+    assert set(df["ticker"]) == {"AAA", "GAP"} and pd.isna(df.set_index("ticker").loc["GAP", "eps"])
+    assert FU.valuation(100_000, 10_000, 50_000) == (10.0, 2.0)
+    assert FU.valuation(100_000, -5, 0) == (None, None)
+
+    snap = pd.DataFrame(
+        {
+            "ticker": ["A1", "A2", "A3", "A4", "B1"],
+            "close": [10.0, 20, 30, 40, 10],
+            "active": True,
+            "sector": ["X", "X", "X", "X", "Y"],
+            "ret_3m": 1.0,
+            "above_ma50": True,
+        }
+    )
+    fund = pd.DataFrame({"ticker": ["A1", "A2", "A3", "A4", "B1"], "eps": [1.0, 1, 1, -1, 1], "bvps": 10.0})
+    sec = M.sector_table(M.add_valuation(snap, fund)).set_index("sector")
+    assert sec.loc["X", "pe_median"] == 20.0 and sec.loc["X", "pb_median"] == 2.5  # A4 lỗ: không tính P/E
+    assert pd.isna(sec.loc["Y", "pe_median"])  # < 3 mã

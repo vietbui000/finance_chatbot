@@ -43,6 +43,8 @@ class MarketView:
     sector_rank: int | None
     sectors: int
     sector_ret_3m: float | None
+    sector_pe: float | None = None  # P/E trung vị của ngành (mã có lãi)
+    sector_pb: float | None = None
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,10 @@ def _safe(name: str, fn, *a, **kw):
         return None
 
 
+def _float(x) -> float | None:
+    return float(x) if x is not None and pd.notna(x) else None
+
+
 def _ticker_row(ticker: str, storage: Storage) -> dict | None:
     if not storage.exists(paths.FEATURES_TICKERS):
         return None
@@ -93,16 +99,20 @@ def _market_view(sector: str | None, storage: Storage) -> MarketView | None:
     if not storage.exists(paths.FEATURES_MARKET):
         return None
     m = storage.read_parquet(paths.FEATURES_MARKET).iloc[-1]
-    rank = ret = None
+    rank = ret = pe = pb = None
     n = 0
     if storage.exists(paths.FEATURES_SECTORS):
         sec = storage.read_parquet(paths.FEATURES_SECTORS)
         n = len(sec)
         hit = sec[sec["sector"] == sector] if sector else sec.iloc[0:0]
         if not hit.empty:
-            rank, ret = int(hit["rank"].iloc[0]), float(hit["ret_3m_median"].iloc[0])
+            h = hit.iloc[0]
+            rank, ret = int(h["rank"]), float(h["ret_3m_median"])
+            pe, pb = _float(h.get("pe_median")), _float(h.get("pb_median"))
     breadth = float(m["breadth"]) if pd.notna(m["breadth"]) else None
-    return MarketView(pd.Timestamp(m["date"]).date(), m["regime"], m["regime_reason"], breadth, sector, rank, n, ret)
+    return MarketView(
+        pd.Timestamp(m["date"]).date(), m["regime"], m["regime_reason"], breadth, sector, rank, n, ret, pe, pb
+    )
 
 
 def _index(storage: Storage) -> pd.DataFrame | None:

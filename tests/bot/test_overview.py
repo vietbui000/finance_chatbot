@@ -201,3 +201,84 @@ def test_trading_status_news_raises_risk_and_tip(store, monkeypatch):
 
 def test_money_format():
     assert tongquan._money(10_000_000) == "10 triệu" and tongquan._money(8_436_000) == "8,4 triệu"
+
+
+# ---------------------------------------------------------------- /kiemtra
+
+
+def test_checklist_from_store(store, monkeypatch):
+    from bot.handlers import kiemtra
+    from bot.services import checklist as CL
+
+    monkeypatch.setattr(OV.tickers, "sector_of", lambda t: "Công nghệ Thông tin")
+    store.write_parquet(
+        paths.corporate_actions("FPT"),
+        pd.DataFrame(
+            {
+                "ex_date": pd.to_datetime(["2026-11-27", "2026-12-15", "2027-03-01"]),
+                "kind": ["cash_dividend", "bonus", "cash_dividend"],
+                "title": ["cũ", "thưởng", "xa"],
+            }
+        ),
+    )
+    cl = CL.build("FPT", store, today=date(2026, 12, 8), risk_pct=1, stop_pct=5)
+    by = {i.title: i for i in cl.items}
+    assert by["Thanh khoản"].status == CL.OK and by["Trạng thái"].status == CL.OK
+    assert by["Tin tức"].status == CL.OK and by["Định giá"].status == CL.INFO  # chưa có BCTC
+    assert by["Sắp tới"].detail == "GDKHQ 15/12: cổ phiếu thưởng"
+    assert cl.sizing.max_weight == pytest.approx(20.0)
+    text = kiemtra.checklist_text(cl)
+    assert "1,0% ÷ 5,0% ≈ <b>20,0%</b>" in text and wording.check(text) == [] and wording.DISCLAIMER in text
+
+
+def test_checklist_flags_bad_items(tmp_path):
+    from bot.services import checklist as CL
+
+    st = LocalStorage(tmp_path)
+    st.write_parquet(paths.price_processed("NEW"), _prices(n=40, vol=0.05, value=0.3e9))
+    cl = CL.build("NEW", st, today=date(2026, 12, 8))
+    by = {i.title: i for i in cl.items}
+    assert by["Thanh khoản"].status == CL.BAD and by["Biến động"].status == CL.BAD
+    assert by["Lịch sử"].status == CL.WARN and "Sắp tới" not in by
+    assert cl.count(CL.BAD) == 2
+
+
+@pytest.mark.parametrize(
+    ("risk_pct", "stop_pct", "vol", "weight", "days"),
+    [(2, 7, 3.5, 2 / 7 * 100, 2.0), (5, 3, None, 100.0, None)],
+)
+def test_sizing(risk_pct, stop_pct, vol, weight, days):
+    from bot.services import checklist as CL
+
+    s = CL.sizing(risk_pct, stop_pct, vol)
+    assert s.max_weight == pytest.approx(weight) and s.stop_in_days == days
+
+
+@pytest.mark.parametrize(
+    ("args", "out"),
+    [(["FPT"], ("FPT", 2.0, 7.0)), (["FPT", "1,5", "-8%"], ("FPT", 1.5, 8.0)), (["FPT", "3"], ("FPT", 3.0, 7.0))],
+)
+def test_kiemtra_args(args, out):
+    from bot.handlers import kiemtra
+
+    assert kiemtra.parse_args(args) == out
+
+
+@pytest.mark.parametrize("args", [["FPT", "0"], ["FPT", "50"], ["FPT", "2", "x"]])
+def test_kiemtra_args_invalid(args):
+    from bot.handlers import kiemtra
+
+    with pytest.raises(ValueError):
+        kiemtra.parse_args(args)
+
+
+def test_earnings_due():
+    from bot.services import checklist as CL
+
+    o = type("O", (), {})()
+    o.financial = type("F", (), {"annual": False, "label": "Q3/2026"})()
+    assert "Q4/2026" in CL.earnings_due(o, date(2027, 1, 20))  # quý 4 vừa xong, chưa có BCTC
+    assert CL.earnings_due(o, date(2026, 12, 8)) is None  # Q3 đã có
+    assert CL.earnings_due(o, date(2027, 2, 20)) is None  # quá hạn 45 ngày
+    o.financial = type("F", (), {"annual": False, "label": "Q4/2026"})()
+    assert CL.earnings_due(o, date(2027, 1, 20)) is None

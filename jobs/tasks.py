@@ -57,6 +57,10 @@ def _news_pdf_args(run_date: date) -> tuple[str, ...]:
     return ("run", "--since", (run_date - timedelta(days=7)).isoformat())
 
 
+def _market_summary_args(run_date: date) -> tuple[str, ...]:
+    return ("market_summary", "--date", run_date.isoformat())
+
+
 TASKS: tuple[Task, ...] = (
     # ---- Ngày giao dịch ----
     Task(
@@ -84,6 +88,15 @@ TASKS: tuple[Task, ...] = (
         after=("update_prices", "update_indices"),
         timeout=timedelta(minutes=30),
         description="Ảnh chụp thị trường: trạng thái, độ rộng, xếp hạng mã và ngành (cho /tongquan)",
+    ),
+    Task(
+        "send_market_summary",
+        "bot.broadcast",
+        time(17, 15),
+        args=_market_summary_args,
+        after=("build_market",),
+        timeout=timedelta(minutes=30),
+        description="Gửi tóm tắt /thitruong cho người đăng ký (bỏ qua nếu chạy bù sang ngày khác)",
     ),
     Task(
         "update_news",
@@ -129,6 +142,15 @@ TASKS: tuple[Task, ...] = (
         after=("update_symbols",),
         timeout=timedelta(hours=3),
         description="BCTC năm + quý",
+    ),
+    Task(
+        "build_fundamental",
+        "features.fundamental",
+        time(2, 0),
+        days="sat",
+        after=("update_financials",),
+        timeout=timedelta(minutes=30),
+        description="EPS, giá trị sổ sách/cp cho P/E, P/B so với ngành (build_market dùng)",
     ),
     Task(
         "update_corporate_actions",

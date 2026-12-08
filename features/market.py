@@ -6,7 +6,8 @@
   độ rộng (% mã trên MA50), trạng thái thị trường (ml/regime.py).
 - features/market/tickers.parquet: mỗi mã một dòng ở phiên gần nhất — lợi suất 1/3/6 tháng, vị trí so với MA,
   GTGD TB 20 phiên, dao động, **thứ hạng lợi suất 3 tháng** (mạnh hơn bao nhiêu % số mã), ngành.
-- features/market/sectors.parquet: mỗi ngành — lợi suất 3 tháng trung vị, % mã trên MA50, xếp hạng ngành.
+- features/market/sectors.parquet: mỗi ngành — lợi suất 3 tháng trung vị, % mã trên MA50, xếp hạng ngành,
+  P/E và P/B trung vị (cần bảng features/fundamental.py; mã lỗ / vốn âm không tính; ngành < 3 mã → trống).
 
 Chỉ xếp hạng mã còn giao dịch (phiên cuối cách phiên cuối của VN-Index ≤ STALE_SESSIONS) và đủ 63 phiên.
 """
@@ -22,6 +23,7 @@ import pandas as pd
 
 from core import paths, tickers
 from core.storage import Storage, get_storage
+from features import fundamental
 from ml import regime
 
 log = logging.getLogger(__name__)
@@ -30,6 +32,7 @@ INDEX = "VNINDEX"
 BREADTH_YEARS = 4  # độ rộng thị trường tính cho chừng này năm gần nhất
 STALE_SESSIONS = 5
 MIN_SESSIONS = 63
+MIN_SECTOR_VALUATION = 3  # cần ≥ 3 mã có P/E dương để tính trung vị ngành
 PERIODS = {"ret_1m": 21, "ret_3m": 63, "ret_6m": 126}
 
 
@@ -48,6 +51,7 @@ def ticker_features(t: str, df: pd.DataFrame, since: pd.Timestamp) -> tuple[dict
         "date": close.index[-1],
         "sessions": len(close),
         "close": float(close.iloc[-1]),
+        "ret_1d": _ret(close, 1),
         **{k: _ret(close, n) for k, n in PERIODS.items()},
         "above_ma50": bool(close.iloc[-1] > ma50.iloc[-1]) if not np.isnan(ma50.iloc[-1]) else None,
         "above_ma200": bool(close.iloc[-1] > ma200.iloc[-1]) if not np.isnan(ma200.iloc[-1]) else None,
@@ -86,14 +90,37 @@ def rank_tickers(snap: pd.DataFrame, last_date: pd.Timestamp, index_dates: pd.Da
     return snap
 
 
+def add_valuation(snap: pd.DataFrame, fund: pd.DataFrame | None) -> pd.DataFrame:
+    """Thêm cột pe, pb (giá đóng cửa / EPS, BVPS của features/fundamental)."""
+    snap = snap.copy()
+    snap["pe"] = snap["pb"] = np.nan
+    if fund is None or fund.empty:
+        return snap
+    f = fund.set_index("ticker")[["eps", "bvps"]]
+    m = snap.join(f, on="ticker")
+    vals = [fundamental.valuation(c, e, b) for c, e, b in zip(m["close"], m["eps"], m["bvps"], strict=True)]
+    snap["pe"] = [np.nan if v[0] is None else v[0] for v in vals]
+    snap["pb"] = [np.nan if v[1] is None else v[1] for v in vals]
+    return snap
+
+
+def _median(s: pd.Series) -> float:
+    s = s.dropna()
+    return float(s.median()) if len(s) >= MIN_SECTOR_VALUATION else np.nan
+
+
 def sector_table(snap: pd.DataFrame) -> pd.DataFrame:
     a = snap[snap["active"] & snap["sector"].notna()]
+    if "pe" not in a:
+        a = a.assign(pe=np.nan, pb=np.nan)
     g = a.groupby("sector")
     out = pd.DataFrame(
         {
             "n": g.size(),
             "ret_3m_median": g["ret_3m"].median(),
             "pct_above_ma50": g["above_ma50"].apply(lambda s: s.dropna().astype(bool).mean() * 100),
+            "pe_median": g["pe"].apply(_median),
+            "pb_median": g["pb"].apply(_median),
         }
     ).reset_index()
     out["rank"] = out["ret_3m_median"].rank(ascending=False, method="min").astype("Int64")
@@ -118,6 +145,8 @@ def build(storage: Storage | None = None, names: list[str] | None = None) -> dic
     with ThreadPoolExecutor(16) as pool:
         res = [r for r in pool.map(one, names) if r is not None]
     snap = rank_tickers(pd.DataFrame([r for r, _ in res]), last, index_dates)
+    fund = storage.read_parquet(paths.FEATURES_FUNDAMENTAL) if storage.exists(paths.FEATURES_FUNDAMENTAL) else None
+    snap = add_valuation(snap, fund)
     above = pd.concat([s.rename(r["ticker"]) for r, s in res], axis=1) if res else pd.DataFrame()
     # Mã không giao dịch trong phiên (ít thanh khoản, chưa cập nhật giá) giữ trạng thái phiên trước, tối đa
     # STALE_SESSIONS phiên — nếu không, độ rộng chỉ đếm mã có giao dịch hôm đó và lệch về mã thanh khoản cao.

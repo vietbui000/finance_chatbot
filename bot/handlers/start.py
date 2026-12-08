@@ -14,14 +14,16 @@ Mình giúp bạn xem nhanh tình hình một mã bằng ngôn ngữ dễ hiểu
 
 <b>Thử ngay:</b>
 • /tongquan FPT — <b>tổng quan một mã</b>: xu hướng, rủi ro quy ra tiền, tin, định giá
+• /kiemtra FPT — kiểm tra rủi ro ✅/⚠️/❌ trước khi quan tâm tới một mã
+• /thitruong — thị trường chung đang tăng, giảm hay đi ngang
+• /danhmuc — nhập danh mục để xem mức lỗ có thể xảy ra, đa dạng hoá thật hay giả
 • /gia FPT — giá phiên gần nhất và biểu đồ 3 tháng
 • /tin FPT — tin mới nhất, kèm link bài gốc và file PDF
 • /bctc FPT — báo cáo tài chính quý gần nhất, kèm giải thích chỉ số
 • /kythuat FPT — chỉ báo kỹ thuật, diễn giải bằng lời
 • /giaithich P/E — giải thích thuật ngữ cho người mới
 
-<b>Sắp có:</b> kiểm tra rủi ro trước khi mua, phân tích danh mục, \
-cảnh báo biến động, dự báo xác suất nhiều khung thời gian.
+<b>Sắp có:</b> cảnh báo biến động, dự báo xác suất nhiều khung thời gian.
 
 Gõ /help để xem hướng dẫn.
 
@@ -34,6 +36,20 @@ HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
   • Thị trường chung và ngành, định giá, tin quan trọng gần nhất
   • Rủi ro quy ra tiền: 10 triệu đồng trong một tháng xấu có thể còn bao nhiêu
   • Đèn chỉ tóm tắt trạng thái, <b>không</b> phải tín hiệu mua/bán
+
+<b>/kiemtra &lt;mã&gt;</b> — danh sách kiểm tra rủi ro, ví dụ <code>/kiemtra FPT</code>
+  • Thanh khoản, diện cảnh báo, biến động, tin tức, định giá so với ngành, sự kiện sắp tới
+  • Công thức cỡ vị thế với con số bạn tự chọn: <code>/kiemtra FPT 2 7</code> \
+(mất tối đa 2% vốn, cắt lỗ −7%)
+
+<b>/thitruong</b> — trạng thái thị trường, độ rộng, ngành mạnh/yếu
+  • <code>/thitruong dangky</code>: nhận tóm tắt sau mỗi phiên (~17:15); <code>/thitruong huy</code> để thôi
+
+<b>/danhmuc</b> — danh mục tự nhập, ví dụ <code>/danhmuc FPT 1000 VCB 500</code>
+  • Tỉ trọng theo mã/ngành, mức lỗ trong một tháng xấu quy ra tiền, tương quan giữa các mã
+  • Bot chỉ lưu mã + khối lượng bạn gõ; <code>/danhmuc xoa FPT</code> để bỏ mã
+
+<b>/xoadulieu</b> — xoá mọi dữ liệu bot lưu về bạn (danh mục, đăng ký, cài đặt)
 
 <b>/gia &lt;mã&gt;</b> — giá phiên gần nhất, ví dụ <code>/gia FPT</code>
   • Giá đóng cửa, thay đổi so với phiên trước

@@ -75,6 +75,15 @@ def _market_line(o: OV.Overview) -> str | None:
     return text
 
 
+def _vs_sector(x: float, med: float | None) -> str:
+    """ " (ngành 15)" / " (cao hơn ngành: 15)" — so với trung vị ngành."""
+    if not med:
+        return ""
+    r = x / med
+    word = "cao hơn nhiều so với" if r >= 1.5 else "thấp hơn nhiều so với" if r <= 0.67 else "gần"
+    return f" ({word} TB ngành {f.number(med, 1)})"
+
+
 def _valuation_line(o: OV.Overview) -> str | None:
     fs = o.financial
     if fs is None:
@@ -83,9 +92,9 @@ def _valuation_line(o: OV.Overview) -> str | None:
     if fs.profit_ttm is not None and fs.profit_ttm < 0:
         parts.append("đang lỗ 4 quý gần nhất")
     elif fs.pe:
-        parts.append(f"P/E {f.number(fs.pe, 1)}")
+        parts.append(f"P/E {f.number(fs.pe, 1)}" + _vs_sector(fs.pe, o.market.sector_pe if o.market else None))
     if fs.pb:
-        parts.append(f"P/B {f.number(fs.pb, 1)}")
+        parts.append(f"P/B {f.number(fs.pb, 1)}" + _vs_sector(fs.pb, o.market.sector_pb if o.market else None))
     if fs.profit_ttm_yoy is not None:
         parts.append(f"LN 4 quý {f.pct(fs.profit_ttm_yoy, 0)} so với cùng kỳ")
     if not parts:
