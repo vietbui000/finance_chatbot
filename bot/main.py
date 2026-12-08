@@ -33,6 +33,7 @@ from bot.handlers import (
     tin,
     tongquan,
     trangthai,
+    xephang,
     xoadulieu,
 )
 from bot.ratelimit import RateLimiter
@@ -46,6 +47,7 @@ COMMANDS = [
     BotCommand("tongquan", "Thẻ tổng quan: xu hướng, rủi ro, tin, định giá — ví dụ /tongquan FPT"),
     BotCommand("kiemtra", "Kiểm tra rủi ro một mã ✅/⚠️/❌, ví dụ /kiemtra FPT"),
     BotCommand("thitruong", "Thị trường chung: xu hướng, độ rộng, ngành mạnh/yếu"),
+    BotCommand("xephang", "Xếp hạng thử nghiệm: top 10 mã theo yếu tố đã kiểm chứng"),
     BotCommand("danhmuc", "Danh mục tự nhập: tỉ trọng, mức lỗ tháng xấu, đa dạng hoá"),
     BotCommand("gia", "Giá phiên gần nhất + biểu đồ, ví dụ /gia FPT"),
     BotCommand("tin", "Tin mới nhất của một mã, ví dụ /tin FPT"),
@@ -98,6 +100,7 @@ def build_app(token: str) -> Application:
     app.add_handler(CommandHandler("tongquan", tongquan.tongquan))
     app.add_handler(CommandHandler("kiemtra", kiemtra.kiemtra))
     app.add_handler(CommandHandler("thitruong", thitruong.thitruong))
+    app.add_handler(CommandHandler("xephang", xephang.xephang))
     app.add_handler(CommandHandler("danhmuc", danhmuc.danhmuc))
     app.add_handler(CommandHandler("xoadulieu", xoadulieu.xoadulieu))
     app.add_handler(CommandHandler("gia", gia.gia))

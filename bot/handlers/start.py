@@ -16,6 +16,7 @@ Mình giúp bạn xem nhanh tình hình một mã bằng ngôn ngữ dễ hiểu
 • /tongquan FPT — <b>tổng quan một mã</b>: xu hướng, rủi ro quy ra tiền, tin, định giá
 • /kiemtra FPT — kiểm tra rủi ro ✅/⚠️/❌ trước khi quan tâm tới một mã
 • /thitruong — thị trường chung đang tăng, giảm hay đi ngang
+• /xephang — xếp hạng thử nghiệm: 10 mã đứng đầu theo yếu tố đã kiểm chứng, kèm rủi ro
 • /danhmuc — nhập danh mục để xem mức lỗ có thể xảy ra, đa dạng hoá thật hay giả
 • /gia FPT — giá phiên gần nhất và biểu đồ 3 tháng
 • /tin FPT — tin mới nhất, kèm link bài gốc và file PDF
@@ -50,6 +51,11 @@ HELP_TEXT = f"""📖 <b>Hướng dẫn</b>
   • Bot chỉ lưu mã + khối lượng bạn gõ; <code>/danhmuc xoa FPT</code> để bỏ mã
 
 <b>/xoadulieu</b> — xoá mọi dữ liệu bot lưu về bạn (danh mục, đăng ký, cài đặt)
+
+<b>/xephang [ngành]</b> — xếp hạng <b>thử nghiệm</b>, ví dụ <code>/xephang</code>, <code>/xephang ngân hàng</code>
+  • Điểm 0–100 từ 2 yếu tố đã kiểm chứng trên dữ liệu từ 2013: dao động thấp, giá gần đỉnh 52 tuần
+  • Mỗi mã kèm dao động, khoảng cách tới đỉnh và dấu hiệu thống kê; kèm kết quả kiểm chứng trong quá khứ
+  • Không phải dự báo cho từng mã — bảng chưa xét BCTC, tin tức, định giá
 
 <b>/gia &lt;mã&gt;</b> — giá phiên gần nhất, ví dụ <code>/gia FPT</code>
   • Giá đóng cửa, thay đổi so với phiên trước
