@@ -180,6 +180,15 @@ TASKS: tuple[Task, ...] = (
         description="Sự kiện quyền (~6,5 s/mã) + dựng lại giá gốc",
     ),
     Task(
+        "rebuild_event_stats",
+        "ml.event.stats",
+        time(3, 0),
+        days="sun",
+        args=("--rebuild",),
+        timeout=timedelta(minutes=45),
+        description="Event study mọi tin + sự kiện có độ lớn → thống kê tác động (processed/event_stats.parquet)",
+    ),
+    Task(
         "data_quality_report",
         "scripts.data_quality_report",
         time(3, 0),

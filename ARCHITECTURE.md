@@ -799,7 +799,7 @@ abn_volume  = KL ngày 0 / TB KL 20 phiên trước
 
 Bản đầu: luật từ khoá trên tiêu đề + nội dung PDF. Sau đó: LLM phân loại & trích số, đánh giá trên ~300 tin gán nhãn tay (≥ 90% đúng loại).
 
-**Bước 3 — Thống kê lịch sử theo loại** (`event_stats`): `n`, CAR trung bình/trung vị, % dương, khoảng tin cậy 95% (bootstrap), theo loại × vốn hoá × độ lớn. `n < 30` → “chưa đủ dữ liệu”.
+**Bước 3 — Thống kê lịch sử theo loại** (`ml/event/stats.py` → `event_stats`): `n`, CAR trung bình/trung vị, % dương, khoảng tin cậy 95% (bootstrap theo cụm ngày 0), theo loại × độ lớn × thanh khoản (GTGD TB 20 phiên: 1–5 tỷ / ≥ 5 tỷ; thay cho vốn hoá). `n < 30` → “chưa đủ dữ liệu”, lùi về thống kê cả loại. Mức nền: tin hành chính cũng có CAR TB ≈ −0,3% [0,+3] (mã vừa/nhỏ kém VN-Index) — hiển thị so với mức nền.
 
 **Bước 4 — Model tác động tin mới:** nhãn `CAR_z[0,+3]` 3 nhóm; chỉ dùng nếu thắng baseline “trung bình lịch sử của loại tin”.
 

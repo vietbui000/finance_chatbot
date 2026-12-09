@@ -119,6 +119,34 @@ def test_minio_prefix_isolates_shared_bucket():
     assert client.objects == {("project3", "processed/prices/master_prices.parquet"): b"old"}
 
 
+def test_minio_read_retries_broken_body(monkeypatch):
+    import pytest
+    from urllib3.exceptions import ReadTimeoutError
+
+    from core import storage as S
+
+    monkeypatch.setattr(S.time, "sleep", lambda s: None)
+
+    class Flaky(_Resp):
+        fails = 0
+
+        def read(self) -> bytes:
+            if Flaky.fails < 2:
+                Flaky.fails += 1
+                raise ReadTimeoutError(None, None, "Read timed out.")
+            return super().read()
+
+    client = FakeMinio()
+    client.objects[("b", "k")] = b"ok"
+    client.get_object = lambda bucket, name: Flaky(client.objects[(bucket, name)])
+    st = S.MinioStorage(client, "b")
+    assert st.read_bytes("k") == b"ok" and Flaky.fails == 2  # đứt 2 lần, lần 3 đọc được
+
+    Flaky.fails = -10  # đứt mãi → hết lượt thì ném lỗi
+    with pytest.raises(ReadTimeoutError):
+        st.read_bytes("k")
+
+
 def test_minio_prefix_rejects_traversal():
     import pytest
 
