@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -26,6 +27,8 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 
 from core.config import Settings, get_settings
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from minio import Minio
@@ -136,13 +139,26 @@ class MinioStorage(Storage):
     def _obj(self, key: str) -> str:
         return self.prefix + _check_key(key)
 
+    READ_ATTEMPTS = 3
+
     def read_bytes(self, key: str) -> bytes:
-        resp = self.client.get_object(self.bucket, self._obj(key))
-        try:
-            return resp.read()
-        finally:
-            resp.close()
-            resp.release_conn()
+        # urllib3 chỉ tự thử lại khi kết nối; đứt giữa lúc đọc thân phản hồi (máy chủ chậm khi đọc song song) thì
+        # phải tự thử lại, nếu không một file lỗi làm hỏng cả lần đọc hàng nghìn file.
+        from urllib3.exceptions import ProtocolError, ReadTimeoutError
+
+        for attempt in range(1, self.READ_ATTEMPTS + 1):
+            resp = self.client.get_object(self.bucket, self._obj(key))
+            try:
+                return resp.read()
+            except (ReadTimeoutError, ProtocolError):
+                if attempt == self.READ_ATTEMPTS:
+                    raise
+                log.warning("Đọc %s bị đứt (lần %d), thử lại", key, attempt)
+                time.sleep(2 * attempt)
+            finally:
+                resp.close()
+                resp.release_conn()
+        raise AssertionError("unreachable")
 
     def write_bytes(self, key: str, data: bytes) -> None:
         self.client.put_object(self.bucket, self._obj(key), io.BytesIO(data), length=len(data))
@@ -268,9 +284,11 @@ def minio_client(settings: Settings | None = None) -> Minio:
 
     endpoint = s.minio_endpoint.removeprefix("https://").removeprefix("http://").rstrip("/")
     # Pool mặc định của minio chỉ giữ 10 kết nối; pipeline đọc/ghi 16 luồng song song.
+    # urllib3 dùng thời gian chờ `connect` cho cả lúc **gửi** thân yêu cầu (chỉ đổi sang `read` khi chờ phản hồi):
+    # 10 giây làm hỏng việc ghi file lớn khi máy chủ chậm (news_car.parquet, 10/12/2026) → 60 giây.
     http = urllib3.PoolManager(
         maxsize=32,
-        timeout=urllib3.Timeout(connect=10, read=120),
+        timeout=urllib3.Timeout(connect=60, read=120),
         retries=urllib3.Retry(total=3, backoff_factor=0.5, status_forcelist=[500, 502, 503, 504]),
     )
     return Minio(

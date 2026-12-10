@@ -131,27 +131,35 @@ def count_hl_fixes(df: pd.DataFrame) -> int:
     return int((hi | lo).sum())
 
 
-def validate(df: pd.DataFrame) -> list[str]:
-    """Kiểm tra chất lượng — trả về danh sách vấn đề (rỗng = ổn)."""
+def validate(df: pd.DataFrame, only: pd.Series | None = None) -> list[str]:
+    """Kiểm tra chất lượng — trả về danh sách vấn đề (rỗng = ổn).
+
+    `only`: chỉ báo vấn đề ở các dòng này (vd. phiên vừa tải về). Vấn đề cũ trong lịch sử đã có ở
+    reports/data_quality — báo lại mỗi ngày chỉ làm ngập tin admin. Bước nhảy vẫn so với phiên có giao dịch liền
+    trước, kể cả khi phiên đó là phiên cũ.
+    """
     issues = []
     if df.empty:
         return issues
-    px = df[["open", "high", "low", "close"]]
+    sel = pd.Series(True, index=df.index) if only is None else only.reindex(df.index, fill_value=False)
+    if not sel.any():
+        return issues
+    px = df.loc[sel, ["open", "high", "low", "close"]]
     if (px <= 0).any().any() or px.isna().any().any():
         issues.append("giá <= 0 hoặc thiếu")
     bad_hl = (df["high"] < df[["open", "close", "low"]].max(axis=1) - 1e-6) | (
         df["low"] > df[["open", "close", "high"]].min(axis=1) + 1e-6
     )
-    if bad_hl.any():
-        issues.append(f"{int(bad_hl.sum())} phiên có high/low không khớp open/close")
-    if (df["volume"] < 0).any():
+    if (bad_hl & sel).any():
+        issues.append(f"{int((bad_hl & sel).sum())} phiên có high/low không khớp open/close")
+    if ((df["volume"] < 0) & sel).any():
         issues.append("khối lượng âm")
     # Chỉ xét phiên có giao dịch: mã thanh khoản thấp có nhiều nến KL=0 với giá tham chiếu lệch,
     # không phải lỗi dữ liệu (xem reports/data_quality).
     traded = df.loc[df["volume"] > 0, "close"]
-    jumps = traded.pct_change().abs()
-    if (jumps > 0.5).any():
-        issues.append(f"{int((jumps > 0.5).sum())} phiên có giao dịch biến động > 50% (cần kiểm tra)")
+    big = (traded.pct_change().abs() > 0.5) & sel.loc[traded.index]
+    if big.any():
+        issues.append(f"{int(big.sum())} phiên có giao dịch biến động > 50% (cần kiểm tra)")
     return issues
 
 
@@ -240,7 +248,8 @@ def update(
             new = clean(raw, final_day, value_mode, trim_leading=is_full)
             merged = new if is_full else merge(existing[t], new)
             storage.write_parquet(key_fn(t), merged)
-            return t, int((~merged["date"].isin(existing[t]["date"])).sum()), validate(merged)
+            fresh = ~merged["date"].isin(existing[t]["date"])
+            return t, int(fresh.sum()), validate(merged, only=fresh)
 
         with ThreadPoolExecutor(IO_WORKERS) as pool:
             for t, new_rows, issues in pool.map(process, [t for t in tickers if t in fetched]):

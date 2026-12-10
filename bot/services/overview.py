@@ -16,6 +16,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 from bot.services import financials as fin
+from bot.services import impact as IM
 from bot.services import lights as L
 from bot.services import market
 from bot.services import signals as SG
@@ -70,6 +71,8 @@ class Overview:
     market: MarketView | None = None
     financial: fin.FinancialSnapshot | None = None
     news: NewsLine | None = None
+    news_impact: IM.EventImpact | None = None  # phản ứng giá + lịch sử của tin đang hiện
+    impact_baseline: float | None = None  # mức nền: tin hành chính
     trading_status_news: bool = False
     signals: SG.Assessment = field(default_factory=lambda: SG.Assessment(False, [], 0))
     tips: list[str] = field(default_factory=list)
@@ -194,12 +197,13 @@ def build(ticker: str, storage: Storage | None = None, today: date | None = None
     if not storage.exists(key):
         return None
     # Mỗi lần đọc kho (MinIO) mất ~1 s: đọc các nguồn độc lập song song, chỉ BCTC phải chờ giá
-    with ThreadPoolExecutor(6) as pool:
+    with ThreadPoolExecutor(7) as pool:
         f_df = pool.submit(market.load_prices, ticker, storage)
         f_idx = pool.submit(_safe, "VN-Index", _index, storage)
         f_row = pool.submit(_safe, "xếp hạng", _ticker_row, ticker, storage)
         f_mv = pool.submit(_safe, "thị trường", _market_view, tickers.sector_of(ticker), storage)
         f_news = pool.submit(_safe, "tin", _news, ticker, today, storage)
+        f_imp = pool.submit(_safe, "tác động tin", IM.ticker_impact, ticker, storage, today)
         df = f_df.result()
         if df.empty:
             return None
@@ -213,6 +217,7 @@ def build(ticker: str, storage: Storage | None = None, today: date | None = None
         mv = f_mv.result()
         news, status = f_news.result() or (None, False)
         fs = f_fs.result()
+        timp = f_imp.result()
     rank = row.get("rank_3m") if row.get("active") else None
     ret3 = row.get("ret_3m")
 
@@ -240,6 +245,9 @@ def build(ticker: str, storage: Storage | None = None, today: date | None = None
         trading_status_news=status,
         signals=SG.assess(row),
     )
+    if news is not None and timp is not None:
+        o.news_impact = timp.match(news.published_at, news.news_type)
+        o.impact_baseline = timp.baseline
     o.tips = tips(o)
     o.terms = (
         ["xuhuong", "ma"]
@@ -247,5 +255,6 @@ def build(ticker: str, storage: Storage | None = None, today: date | None = None
         + (["var", "beta"] if prof and prof.var95_month else [])
         + ["thanhkhoan"]
         + (["dauhieu"] if o.signals.flagged else [])
+        + (["tacdong"] if o.news_impact and o.news_impact.reaction else [])
     )
     return o

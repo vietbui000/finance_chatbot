@@ -29,6 +29,7 @@ from bot.handlers import (
     kiemtra,
     kythuat,
     start,
+    tacdong,
     thitruong,
     tin,
     tongquan,
@@ -51,6 +52,7 @@ COMMANDS = [
     BotCommand("danhmuc", "Danh mục tự nhập: tỉ trọng, mức lỗ tháng xấu, đa dạng hoá"),
     BotCommand("gia", "Giá phiên gần nhất + biểu đồ, ví dụ /gia FPT"),
     BotCommand("tin", "Tin mới nhất của một mã, ví dụ /tin FPT"),
+    BotCommand("tacdong", "Giá phản ứng thế nào với tin gần đây, ví dụ /tacdong FPT"),
     BotCommand("bctc", "Báo cáo tài chính quý gần nhất, ví dụ /bctc FPT"),
     BotCommand("kythuat", "Chỉ báo kỹ thuật diễn giải bằng lời, ví dụ /kythuat FPT"),
     BotCommand("giaithich", "Giải thích thuật ngữ, ví dụ /giaithich P/E"),
@@ -105,6 +107,7 @@ def build_app(token: str) -> Application:
     app.add_handler(CommandHandler("xoadulieu", xoadulieu.xoadulieu))
     app.add_handler(CommandHandler("gia", gia.gia))
     app.add_handler(CommandHandler("tin", tin.tin))
+    app.add_handler(CommandHandler("tacdong", tacdong.tacdong))
     app.add_handler(CommandHandler("bctc", bctc.bctc))
     app.add_handler(CommandHandler("kythuat", kythuat.kythuat))
     app.add_handler(CommandHandler("giaithich", giaithich.giaithich))

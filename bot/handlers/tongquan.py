@@ -109,7 +109,28 @@ def _news_line(o: OV.Overview) -> str:
     kind = NEWS_TYPE.get(n.news_type, "tin")
     title = html.escape(n.title if len(n.title) <= 90 else n.title[:87] + "…")
     title = f'<a href="{html.escape(n.url, quote=True)}">{title}</a>' if n.url else title
-    return f"📰 <b>Tin gần đây</b>  {C.BADGE[n.tier]} {n.published_at:%d/%m} · {kind}: {title}"
+    line = f"📰 <b>Tin gần đây</b>  {C.BADGE[n.tier]} {n.published_at:%d/%m} · {kind}: {title}"
+    if (imp := _impact_line(o)) is not None:
+        line += "\n" + imp
+    return line
+
+
+def _impact_line(o: OV.Overview) -> str | None:
+    """Phản ứng giá sau tin + loại tin này trước đây (chi tiết ở /tacdong)."""
+    e = o.news_impact
+    if e is None or (e.reaction is None and e.history is None):
+        return None
+    from bot.handlers.tacdong import pct
+
+    parts = []
+    if e.reaction is not None:
+        parts.append(f"giá sau tin {pct(e.reaction.car)} sau {e.reaction.sessions} phiên (đã trừ thị trường)")
+    if e.history is not None:
+        h = f"loại tin này trước đây TB {pct(e.history.mean)}"
+        if o.impact_baseline is not None:
+            h += f" (tin thường {pct(o.impact_baseline)})"
+        parts.append(h)
+    return f"   ↳ {'; '.join(parts)} · /tacdong {o.ticker}"
 
 
 def _risk_lines(o: OV.Overview) -> list[str]:

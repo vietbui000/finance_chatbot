@@ -175,10 +175,11 @@ def insider_events(news: pd.DataFrame, pit: pd.DataFrame) -> pd.DataFrame:
 # ---------- dựng + kiểm tra hợp lý ----------
 
 
-def build(storage: Storage | None = None) -> pd.DataFrame:
+def build(storage: Storage | None = None, news: pd.DataFrame | None = None) -> pd.DataFrame:
+    """`news`: tin đã tải (vd. kết quả event_study.build) — truyền vào để khỏi đọc lại mọi file tin."""
     st = storage or get_storage()
     pit = st.read_parquet(paths.FUNDAMENTAL_PIT)
-    news = ES.load_news(st)
+    news = ES.load_news(st) if news is None else news
     parts = [
         earnings_events(pit),
         corporate_events(load_corporate_actions(st), st),

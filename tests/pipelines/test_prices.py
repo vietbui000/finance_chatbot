@@ -148,6 +148,25 @@ def test_clean_drops_zero_close_and_fills_bad_ohl():
     assert prices.validate(out) == []
 
 
+def test_validate_only_reports_fresh_rows():
+    df = bars("2026-12-01", "2026-12-04")  # 01 … 04/12
+    df.loc[1, ["open", "high", "low", "close"]] = 300  # bước nhảy cũ trong lịch sử (phiên 02 lên, 03 xuống)
+    old = df["date"] <= pd.Timestamp("2026-12-03")
+    assert prices.validate(df, only=~old) == []  # lịch sử có lỗi nhưng phiên mới (04) ổn → không báo lại
+    assert prices.validate(df) == ["2 phiên có giao dịch biến động > 50% (cần kiểm tra)"]
+    df.loc[3, ["open", "high", "low", "close"]] = 300  # phiên mới nhảy so với phiên cũ liền trước
+    assert prices.validate(df, only=~old) == ["1 phiên có giao dịch biến động > 50% (cần kiểm tra)"]
+
+
+def test_update_does_not_repeat_old_history_issues(st):
+    old = bars("2026-11-24", "2026-12-03")
+    old.loc[2, "close"] = 300  # lỗi cũ đã nằm trong kho
+    st.write_parquet(paths.price_processed("AAA"), old)
+    vci = FakeVci({"AAA": pd.concat([old, bars("2026-12-04", "2026-12-04")], ignore_index=True)})
+    rep = prices.update(["AAA"], client=vci, storage=st, now=AFTER_CLOSE)
+    assert rep.updated["AAA"] == 1 and "AAA" not in rep.problems
+
+
 def test_validate_ignores_jumps_on_zero_volume_bars():
     df = bars("2026-12-01", "2026-12-04")
     df.loc[2, ["open", "high", "low", "close", "volume"]] = [300, 300, 300, 300, 0]  # nến không giao dịch, giá lệch
