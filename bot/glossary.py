@@ -336,6 +336,17 @@ TERMS: list[Term] = [
         ("dau hieu thong ke", "thong ke", "nhom 20%"),
     ),
     Term(
+        "tacdong",
+        "Tác động của tin",
+        TECH,
+        "Giá thay đổi bao nhiêu trong vài phiên sau khi có tin, sau khi trừ phần cổ phiếu đi theo thị trường chung "
+        "(VN-Index, tính theo beta của mã). Ví dụ VN-Index giảm 2%, mã có beta 1 giảm 1% → tác động +1%. Bot so "
+        "mỗi tin với hàng trăm tin cùng loại, cùng mức từ 2015, và so với tin thông thường (thông báo hành chính), "
+        "vì cổ phiếu vừa và nhỏ hay kém VN-Index nên tin bình thường cũng có trung bình hơi âm. Trung bình nhóm "
+        "không nói trước được lần này: cùng loại tin, giá từng lần có thể đi ngược nhau.",
+        ("tac dong", "tac dong tin", "car", "event study", "phan ung gia"),
+    ),
+    Term(
         "xephang",
         "Điểm xếp hạng (thử nghiệm)",
         TECH,

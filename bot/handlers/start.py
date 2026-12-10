@@ -20,6 +20,7 @@ Mình giúp bạn xem nhanh tình hình một mã bằng ngôn ngữ dễ hiểu
 • /danhmuc — nhập danh mục để xem mức lỗ có thể xảy ra, đa dạng hoá thật hay giả
 • /gia FPT — giá phiên gần nhất và biểu đồ 3 tháng
 • /tin FPT — tin mới nhất, kèm link bài gốc và file PDF
+• /tacdong FPT — giá đã phản ứng thế nào với các tin gần đây, loại tin đó trước đây thường ra sao
 • /bctc FPT — báo cáo tài chính quý gần nhất, kèm giải thích chỉ số
 • /kythuat FPT — chỉ báo kỹ thuật, diễn giải bằng lời
 • /giaithich P/E — giải thích thuật ngữ cho người mới
@@ -70,6 +71,11 @@ theo rủi ro (chia đều / theo dao động / cân bằng rủi ro) kèm mức
   • 🟢 có tài liệu: nguồn khác nhưng kèm PDF nói đúng về công ty
   • ⚪ chưa xác minh: báo chí, không kèm tài liệu — nên đọc thận trọng
   • 📎 PDF: tài liệu gốc đính kèm (nghị quyết, báo cáo…)
+
+<b>/tacdong &lt;mã&gt;</b> — tác động của tin, ví dụ <code>/tacdong FPT</code>
+  • Giá thay đổi bao nhiêu sau mỗi tin quan trọng 120 ngày qua, đã trừ phần đi theo VN-Index
+  • Loại tin đó (cùng mức: lợi nhuận tăng mạnh, cổ tức cao, nội bộ đăng ký mua…) trước đây thường kéo giá \
+đi đâu, so với tin thông thường
 
 <b>/bctc &lt;mã&gt;</b> — báo cáo tài chính, ví dụ <code>/bctc FPT</code>
   • Doanh thu, lợi nhuận 4 quý gần nhất, so với cùng kỳ năm trước
