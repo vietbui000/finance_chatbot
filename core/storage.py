@@ -284,9 +284,11 @@ def minio_client(settings: Settings | None = None) -> Minio:
 
     endpoint = s.minio_endpoint.removeprefix("https://").removeprefix("http://").rstrip("/")
     # Pool mặc định của minio chỉ giữ 10 kết nối; pipeline đọc/ghi 16 luồng song song.
+    # urllib3 dùng thời gian chờ `connect` cho cả lúc **gửi** thân yêu cầu (chỉ đổi sang `read` khi chờ phản hồi):
+    # 10 giây làm hỏng việc ghi file lớn khi máy chủ chậm (news_car.parquet, 10/12/2026) → 60 giây.
     http = urllib3.PoolManager(
         maxsize=32,
-        timeout=urllib3.Timeout(connect=10, read=120),
+        timeout=urllib3.Timeout(connect=60, read=120),
         retries=urllib3.Retry(total=3, backoff_factor=0.5, status_forcelist=[500, 502, 503, 504]),
     )
     return Minio(

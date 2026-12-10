@@ -59,12 +59,13 @@ async def send_all(bot, chat_ids: list[int], text: str) -> dict[str, int]:
 
 def should_send(summary: MS.MarketSummary | None, run_date: date, today: date) -> str | None:
     """Lý do không gửi, hoặc None nếu gửi được."""
+    # Chạy bù sang ngày khác xét trước: khi đó dữ liệu thường đã là phiên mới hơn — bình thường, không phải lỗi dữ liệu.
+    if today != run_date:
+        return f"đã qua ngày {run_date} — không gửi tóm tắt cũ"
     if summary is None:
         return "chưa có dữ liệu thị trường"
     if summary.date != run_date:
         return f"dữ liệu thị trường là phiên {summary.date}, không phải {run_date}"
-    if today != run_date:
-        return f"đã qua ngày {run_date} — không gửi tóm tắt cũ"
     return None
 
 
